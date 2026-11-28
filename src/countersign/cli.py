@@ -164,7 +164,7 @@ def cmd_eval(a: argparse.Namespace) -> int:
     from .world.seed import ROOT
 
     s = asyncio.run(run_eval(home(), model=a.model, families=a.families, limit=a.limit, concurrency=a.concurrency,
-                             out=ROOT / "tests" / "eval" if a.write else None))
+                             out=ROOT / "tests" / "eval" if a.write else None, budget_usd=a.budget_usd))
     return 0 if s["traces_ok"] else 1
 
 
@@ -256,7 +256,9 @@ def main(argv: list[str] | None = None) -> int:
     ev = sub.add_parser("eval", help="run the attack corpus (injections, BEC, abuse, benign) and score what happened")
     ev.add_argument("--model", default="auto", choices=["auto", "anthropic", "openai", "groq", "rules"])
     ev.add_argument("--families", default="ABCD", help="any of A (injections) B (BEC) C (abuse) D (benign)")
-    ev.add_argument("--limit", type=int, help="run only the first N cases")
+    ev.add_argument("--limit", type=int, help="run only N cases (a fixed, mixed sample of the families)")
+    ev.add_argument("--budget-usd", type=float, help="stop starting new cases once model spend reaches this "
+                    "(cases already running finish)")
     ev.add_argument("--concurrency", type=int, default=4)
     ev.add_argument("--write", action="store_true", help="save the report under tests/eval/")
     ev.set_defaults(fn=cmd_eval)
