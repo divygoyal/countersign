@@ -23,6 +23,7 @@ def hold_bill(rt: Runtime, bill: Bill, why: str) -> list[str]:
         if p.bill_id == bill.id:
             p.status = "voided"  # cancelled before it reached the bank, as the kill switch records it
             rt.ledger.update_payment(p)
-            rt.trace.emit("payment.cancelled", payment_id=p.id, bill_id=bill.id, amount_pence=p.amount_pence, why=why)
+            rt.trace.emit("payment.cancelled", case_id=bill.case_id, payment_id=p.id, bill_id=bill.id,
+                          amount_pence=p.amount_pence, why=why)
             cancelled.append(p.id)
     return cancelled

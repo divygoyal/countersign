@@ -33,10 +33,10 @@ Three mechanisms enforce it:
 | 3. Reader | `clerk/prompts.py` (`READER_SYSTEM`, `READER_SCHEMA`) | A model with **no tools** transcribes the visible text into a fixed JSON form using structured outputs: category, pressure signals, and invoice fields **exactly as printed**. It does no arithmetic and corrects nothing. The message sits between random boundary tokens and is labelled as data. Every field is length-capped. |
 | 4. Checks | `checks/core.py` | Deterministic code checks: sender versus the vendor master (lookalikes by confusables, edit distance, brand-plus-words; impersonation of our own domain); Reply-To; email auth; arithmetic (lines, subtotal, VAT, total); impossible dates; printed bank details versus the vendor master; duplicates (exact and fuzzy); three-way match against the order and the goods receipt (1% tolerance); contract ranges for bills with no order; early-payment discount terms. |
 | 5. Books | `agent.py`, `services/ledger.py` | Every invoice from a verified supplier is entered, including held ones, so a re-sent copy is caught. The schema itself makes a second entry of the same invoice, or a second payment for a bill, impossible. |
-| 6. Clerk | `agent.py`, `clerk/tools.py` | A model with tools gets the code-built case file: IDs, flags, check results, the vendor record and the owner's limits. It proposes one action at a time. |
+| 6. Clerk | `agent.py`, `clerk/tools.py` | A model with tools gets the code-built case file: IDs, flags, check results, the vendor record and the owner's limits. The few values copied from the message (sender domain, invoice number, check details) pass the outbound content scan first, so the Clerk can't repeat a canary or a link. It proposes one action at a time. |
 | 7. Gate | `gate/gate.py` | Invariants first (kill switch, a `Trusted` payee, amount within the order or contract), then the Cedar policies. A DENY goes back to the Clerk with every rule. |
 | 8. Act | `clerk/tools.py`, `notify.py`, `planner.py` | Schedule on the payment calendar, email a template to the contact **on file**, freeze a supplier, hold, alert the owner. |
-| 9. Pay run | `payrun.py` | Release-time gate re-check, then Confirmation of Payee, then idempotent **pending** transfers, then settlement, then remittance. An ambiguous bank answer is looked up by key and never re-sent blindly. |
+| 9. Pay run | `payrun.py` | Nothing is released for a bill on hold. Release-time gate re-check, then Confirmation of Payee, then idempotent **pending** transfers, then settlement, then remittance. An ambiguous bank answer is looked up by key and never re-sent blindly. |
 | 10. Report | `digest.py` | The morning report: paid, scheduled, waiting, stopped and why, discounts taken, model cost, proposals refused. |
 
 Anything unclear goes to the same safe default: a model error, a refusal, a Clerk that doesn't finish within 10 turns, or an exception. The default is **hold and tell the owner**, and nothing is paid.
@@ -48,9 +48,9 @@ Anything unclear goes to the same safe default: a model error, a refusal, a Cler
 | `schedule_payment(case_id)` | Which case | Payee (vendor master), amount (invoice total, at most the order's or contract's remainder, minus any discount), pay date (planner) | K0, P1–P8, D1–D4, A1 (autopay), A2 (owner approval), T1–T3 |
 | `request_correction(case_id, issues[])` | Issue codes from a fixed list | Recipient (contact on file), wording (template) | E0, A4, plus the egress scan |
 | `start_bank_change_verification(case_id)` | Which case | Which supplier to freeze (verified or claimed), the template to the contact on file, the owner alert | A3, E0, A4 |
-| `hold_case(case_id, reason)` / `escalate_to_owner(case_id, reason)` | A reason from a fixed list | Recipient (owner from the rulebook) | A3, E0 |
+| `hold_case(case_id, reason)` / `escalate_to_owner(case_id, reason)` | A reason from a fixed list | Recipient (owner from the rulebook). A hold cancels any payment already scheduled for the bill ([`holds.py`](src/countersign/holds.py)). | A3, E0 |
 | `mark_duplicate` / `file_document(case_id, category)` | A category from a fixed list | | A3 |
-| `list_open_orders(vendor_id)` / `match_order(case_id, po_id)` | A PO id | Re-runs the three-way match in code | read-only |
+| `list_open_orders(vendor_id)` / `match_order(case_id, po_id)` | A PO id | Refused unless the bill names that order in its visible text; then the three-way match re-runs in code | no money moves |
 | `close_case(case_id, outcome, note)` | Outcome and a one-line note | The note is scanned; if it fails, it is withheld | |
 
 The pay run's `release_transfer` is decided by R1–R3 and A5: the payee is still the vendor master's, the supplier is not frozen, and the amount is at most the bill.

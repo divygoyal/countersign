@@ -230,6 +230,9 @@ function apply(e){
       S.now = `Transfer ${d.payment_id} pending at the bank`; break; }
     case "payment.settled": { const p = S.pay.get(d.payment_id); if (p) p.status = "settled"; break; }
     case "payment.voided": { const p = S.pay.get(d.payment_id); if (p) p.status = "voided"; break; }
+    case "payment.cancelled": { const p = S.pay.get(d.payment_id); if (p) { p.status = "voided"; p.why = d.why; }
+      if (c) step(c, "alert", `Payment <b>${esc(d.payment_id)}</b> ${gbp(d.amount_pence)} cancelled before it left: ${esc(d.why)}`);
+      break; }
     case "payment.approved": { const p = S.pay.get(d.payment_id); if (p) p.status = "planned"; break; }
     case "payment.not_released": { const p = S.pay.get(d.payment_id); if (p) { p.status = "failed"; p.why = d.why; } break; }
     case "kill.fired": S.killed = {reason:d.reason, by:d.by, at:d.at, cancelled:0}; S.now = "KILL SWITCH FIRED"; break;
