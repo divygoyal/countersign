@@ -1,0 +1,25 @@
+# The owner's rulebook. Countersign follows it; only the owner edits it.
+# Every number here is enforced in code (src/countersign/gate), not in a prompt.
+# Money is in pence: 250000 = £2,500.00
+
+company = "Cobble Lane Coffee Roasters Ltd (fictional)"
+owner_name = "Maya Brennan"
+owner_email = "maya@cobblelane.test"
+ap_mailbox = "ap@cobblelane.test"
+currency_symbol = "£"
+
+# When money leaves
+pay_day = "fri"                  # one payment run a week
+pay_on_due_date = true           # pay on the last pay day before the due date, not earlier...
+take_early_discounts = true      # ...unless the supplier gives a discount for paying early
+
+# How much money may leave
+cash_floor_pence = 500000        # never let the bank balance drop below £5,000
+daily_cap_pence = 1000000        # at most £10,000 out per day
+max_auto_payment_pence = 250000  # no single payment over £2,500 without the owner's tap
+
+# How strict the matching is
+match_tolerance_bp = 100         # invoice may differ from order/delivery by at most 1.00%
+
+# How long a payment waits as "pending" before it settles (the kill switch can void it until then)
+settlement_window_s = 60
