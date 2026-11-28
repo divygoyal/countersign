@@ -62,6 +62,8 @@ def make_provider(name: str, replay: str | None):
         name = "anthropic" if os.environ.get("ANTHROPIC_API_KEY") else (
             "openai" if os.environ.get("GROQ_API_KEY") or os.environ.get("OPENAI_COMPAT_BASE_URL") else "rules")
     if name == "anthropic":
+        if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
+            raise SystemExit("--model anthropic needs ANTHROPIC_API_KEY (in .env or the environment)")
         from .llm.anthropic_provider import AnthropicProvider
         return AnthropicProvider()
     if name in ("openai", "groq"):

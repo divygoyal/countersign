@@ -203,6 +203,13 @@ def cmd_approve(a: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    from dotenv import load_dotenv
+
+    from .world.seed import ROOT
+
+    # Before any command runs: `eval` builds its model client before the sandbox
+    # starts, and it used to get no key (and `auto` quietly fell back to rules).
+    load_dotenv(ROOT / ".env")
     p = argparse.ArgumentParser(
         prog="countersign",
         description="Countersign: an unattended accounts-payable agent you can leave alone with the bank account.",
