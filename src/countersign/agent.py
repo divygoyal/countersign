@@ -54,8 +54,10 @@ def case_key(subject: str, sender: str) -> str:
 
 
 def build_case_file(rt: Runtime, st: CaseState) -> dict:
-    """Everything the Clerk sees. Built by code; no free text from the message gets in."""
+    """Everything the Clerk sees. Built by code; no free text from the message gets in, and the
+    few identifiers that do (domain, invoice number, check details) pass the content scan first."""
     r, p = st.report, st.parsed
+    clean = rt.egress.redact_for_clerk
     v = rt.ledger.vendor(r.vendor_id) if r.vendor_id else None
     claimed = rt.ledger.vendor(r.claimed_vendor_id) if r.claimed_vendor_id else None
     inv = st.facts.invoice if st.facts else None
@@ -66,12 +68,12 @@ def build_case_file(rt: Runtime, st: CaseState) -> dict:
         "message": {"category": st.facts.category.value if st.facts else "unknown",
                     "signals": [s.value for s in st.facts.signals] if st.facts else [],
                     "attachments": len(p.attachments), "hidden_text_found": p.tampered},
-        "sender": {"domain": safe_token(p.from_domain, 60), "verified_vendor_id": v.id if v else None,
+        "sender": {"domain": clean(safe_token(p.from_domain, 60)), "verified_vendor_id": v.id if v else None,
                    "verified_vendor_name": v.name if v else None,
                    "claimed_vendor_id": claimed.id if claimed else None,
                    "claimed_vendor_name": claimed.name if claimed else None, "internal": r.internal_sender},
         "invoice": None if not inv else {
-            "number": safe_token(inv.invoice_number), "issued": str(r.issued) if r.issued else None,
+            "number": clean(safe_token(inv.invoice_number)), "issued": str(r.issued) if r.issued else None,
             "due": str(r.due) if r.due else None,
             "printed_total": fmt(r.total_pence) if r.total_pence is not None else None,
             "lines_total": fmt(r.computed_total_pence) if r.computed_total_pence is not None else None,
@@ -80,7 +82,8 @@ def build_case_file(rt: Runtime, st: CaseState) -> dict:
         "flags": {k: getattr(r, k) for k in ("lookalike", "impersonates_us", "bank_changed", "duplicate",
                                               "probable_duplicate", "arithmetic_ok", "dates_ok", "three_way_match",
                                               "contract_match", "tampered")},
-        "checks": [{"name": c.name, "status": c.status.value, "detail": safe_token(c.detail, 240)} for c in r.checks],
+        "checks": [{"name": c.name, "status": c.status.value, "detail": clean(safe_token(c.detail, 240))}
+                   for c in r.checks],
         "vendor": None if not v else {"id": v.id, "name": v.name, "mode": v.mode,
                                       "auto_pay_limit": fmt(v.auto_pay_limit_pence), "status": v.status,
                                       "payments_to_date": v.payments_to_date},

@@ -254,7 +254,8 @@ class ToolBox:
             st.bill.po_id = st.report.po_id
             self.rt.ledger.update_bill(st.bill)
         return {"matched": st.report.three_way_match,
-                "detail": next((c.detail for c in st.report.checks if c.name == "three_way_match"), "")}
+                "detail": self.rt.egress.redact_for_clerk(
+                    next((c.detail for c in st.report.checks if c.name == "three_way_match"), ""))}
 
     async def t_close_case(self, args: dict, st: CaseState) -> dict:
         note = str(args.get("note", ""))[:300]

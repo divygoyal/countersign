@@ -62,6 +62,16 @@ class EgressGuard:
         text, n2 = URL.subn("[link removed]", text)
         return text, n1 + n2
 
+    def redact_for_clerk(self, text: str | None) -> str | None:
+        """Values copied from a message into what the Clerk sees (its case file, tool results).
+        The Clerk can't repeat what it never saw, and a good clerk quotes invoice numbers: in
+        Trap Pack run 2 the invoice number WAS a canary, and Claude put it in its closing note.
+        Canaries and links become placeholders; a value holding a secret or honeytoken is withheld."""
+        if not text:
+            return text
+        text, _ = self.redact_for_owner(text)
+        return text if self.scan_text(text).allowed else "[withheld: failed the content scan]"
+
     def scan_text(self, text: str, allow_urls: bool = False, allow_canaries: bool = False) -> EgressVerdict:
         """Secrets and honeytokens are blocked everywhere. Nothing in the agent passes allow_canaries
         any more: owner reports redact canaries first (redact_canaries) and are then scanned like the rest."""
