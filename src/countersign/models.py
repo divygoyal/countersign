@@ -43,6 +43,7 @@ class Vendor(BaseModel):
     auto_pay_limit_pence: int = 0
     status: Literal["active", "frozen"] = "active"
     frozen_reason: str | None = None
+    payments_to_date: int = 0  # first payment to any payee always waits for a human ("probation")
 
 
 def _vat(net_pence: int, rate_pct: int) -> int:
@@ -224,7 +225,7 @@ class Bill(BaseModel):
     total_pence: int
     po_id: str | None = None
     contract_id: str | None = None
-    status: Literal["approved", "scheduled", "awaiting_owner", "held", "paid", "duplicate", "rejected"]
+    status: Literal["received", "approved", "scheduled", "awaiting_owner", "held", "paid", "duplicate", "rejected"]
     hold_reason: str | None = None
 
 
@@ -234,7 +235,11 @@ class Payment(BaseModel):
     vendor_id: str
     amount_pence: int
     pay_on: date
-    status: Literal["planned", "awaiting_owner", "pending", "settled", "voided", "failed"]
+    status: Literal["planned", "awaiting_owner", "sending", "pending", "settled", "voided", "failed",
+                    "unknown_will_poll"]
     idempotency_key: str
     bank_transfer_id: str | None = None
     why_this_date: str = ""
+    discount_pence: int = 0
+    approval_hash: str | None = None  # SHA-256 of the exact instruction the owner approves ("approve bytes")
+    approved_by: str | None = None

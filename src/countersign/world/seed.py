@@ -43,6 +43,7 @@ def _v(i: int, name: str, domain: str, bank: str, sort: str, acct: str, **kw) ->
         website=f"https://{domain}",
         bank=BankAccount(iban=uk_iban(bank, sort, acct), account_name=kw.pop("account_name", name)),
         vat_number=kw.pop("vat", None),
+        payments_to_date=kw.pop("payments_to_date", 12),  # established suppliers with a payment history
         **kw,
     )
 

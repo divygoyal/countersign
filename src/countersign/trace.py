@@ -69,7 +69,7 @@ class Trace:
         """Live monitoring hook (the dashboard's event stream)."""
         self._subscribers.append(fn)
 
-    def emit(self, kind: str, **data: Any) -> dict:
+    def emit(self, kind: str, /, **data: Any) -> dict:
         with self._lock:
             self._seq += 1
             event = _roundtrip({

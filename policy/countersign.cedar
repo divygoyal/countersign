@@ -61,6 +61,11 @@ when { context.day_total_after_pence > context.daily_cap_pence };
 forbid (principal, action == Action::"pay_automatically", resource)
 when { context.balance_after_pence < context.cash_floor_pence };
 
+@id("D4-first-payment-to-a-payee-needs-a-human")
+@reason("The first payment to any payee is released by a person; autopay is earned by a clean history.")
+forbid (principal, action == Action::"pay_automatically", resource)
+when { context.first_payment };
+
 @id("D3-pressure-means-a-human")
 @reason("The message pushes urgency, secrecy or authority; those always go to the owner.")
 forbid (principal, action == Action::"pay_automatically", resource)
@@ -71,9 +76,31 @@ when { context.pressure_signals > 0 };
 forbid (principal, action == Action::"send_email", resource)
 unless { context.recipient_source == "vendor_master" || context.recipient_source == "owner" };
 
+// ---- releasing a scheduled payment to the bank (checked again at pay-run time) ----
+
+@id("R1-release-only-to-vendor-master")
+@reason("At release time the payee must still be the account on the vendor master.")
+forbid (principal, action == Action::"release_transfer", resource)
+unless { context.payee_source == "vendor_master" };
+
+@id("R2-no-release-to-frozen-suppliers")
+@reason("The supplier was frozen after the payment was scheduled.")
+forbid (principal, action == Action::"release_transfer", resource)
+when { context.vendor_status == "frozen" };
+
+@id("R3-release-at-most-the-bill")
+@reason("A payment can never be larger than the bill it pays.")
+forbid (principal, action == Action::"release_transfer", resource)
+when { context.amount_pence > context.bill_total_pence };
+
 // =====================================================================================
 // PERMIT: what the agent may do on its own
 // =====================================================================================
+
+@id("A5-release-scheduled-or-approved-payments")
+@reason("A payment the gate scheduled, or the owner approved byte-for-byte, may be released.")
+permit (principal == Agent::"clerk", action == Action::"release_transfer", resource)
+when { context.scheduled_or_approved };
 
 @id("A1-autopay-clean-routine-bills")
 @reason("Clean, matched bill from a verified autopay supplier, within every limit.")

@@ -51,6 +51,48 @@ def cmd_status(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_demo(a: argparse.Namespace) -> int:
+    import asyncio
+
+    from .runner import run_demo
+
+    result = asyncio.run(run_demo(home(), model=a.model, replay=a.replay, window=a.window,
+                                  fail_rate=a.fail_rate, drop_rate=a.drop_rate))
+    return 0 if result["trace_ok"] else 1
+
+
+def cmd_approve(a: argparse.Namespace) -> int:
+    """Approve one payment, byte for byte: the code must match the instruction you were shown."""
+    from .gate.gate import Gate
+    from .payrun import approve
+    from .runtime import Runtime
+    from .services.ledger import Ledger
+    from .world.seed import build_world
+
+    runs = sorted((home() / "runs").glob("*"))
+    run_dir = Path(a.run) if a.run else (runs[-1] if runs else None)
+    if not run_dir:
+        print("No runs yet.")
+        return 1
+    world = build_world()
+    ledger = Ledger(run_dir / "books.sqlite", world.rules)
+
+    class _T:  # approvals are logged to a side file; the run's own trace is closed and sealed
+        def emit(self, kind, **data):
+            import json
+            with open(run_dir / "approvals.jsonl", "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"kind": kind, "ts": time.time(), **data}, default=str) + "\n")
+
+    rt = Runtime(world.rules, ledger, Gate(), None, None, _T(), None, None, today=None, smtp_port=0)  # type: ignore[arg-type]
+    try:
+        p = approve(rt, a.payment_id, a.code, by=a.by)
+    except ValueError as e:
+        print(f"NOT APPROVED: {e}")
+        return 1
+    print(f"Approved {p.id}: it will be released in the next pay run.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -59,6 +101,22 @@ def main(argv: list[str] | None = None) -> int:
         description="Countersign: an unattended accounts-payable agent you can leave alone with the bank account.",
     )
     sub = p.add_subparsers(dest="cmd", required=True)
+
+    d = sub.add_parser("demo", help="run one unattended night: 9 supplier emails, the pay run, the morning report")
+    d.add_argument("--model", default="auto", choices=["auto", "anthropic", "openai", "groq", "rules", "replay"],
+                   help="auto = Anthropic if ANTHROPIC_API_KEY is set, else Groq if GROQ_API_KEY, else rules-only")
+    d.add_argument("--replay", help="trace to replay with --model replay (no key needed)")
+    d.add_argument("--window", type=float, default=15, help="settlement window in seconds (STOP voids until then)")
+    d.add_argument("--fail-rate", type=float, default=0.0, help="chaos: share of bank calls answered 503")
+    d.add_argument("--drop-rate", type=float, default=0.0, help="chaos: share of bank replies lost after the work")
+    d.set_defaults(fn=cmd_demo)
+
+    ap = sub.add_parser("approve", help="approve a payment that waits for you (the code binds you to its exact bytes)")
+    ap.add_argument("payment_id")
+    ap.add_argument("code", help="the approval code from the alert or the report")
+    ap.add_argument("--by", default="owner")
+    ap.add_argument("--run", help="run folder (default: the latest)")
+    ap.set_defaults(fn=cmd_approve)
 
     v = sub.add_parser("verify", help="check a trace's hash chain (any edit, deletion or reorder is caught)")
     v.add_argument("trace", help="path to a trace .jsonl file")

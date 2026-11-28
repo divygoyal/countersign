@@ -33,7 +33,7 @@ PAYMENT_CONTEXT_KEYS = {
     "three_way_match": False, "contract_match": False, "arithmetic_ok": False, "dates_ok": False,
     "amount_pence": 0, "vendor_auto_limit_pence": 0, "max_auto_payment_pence": 0,
     "day_total_after_pence": 0, "daily_cap_pence": 0, "balance_after_pence": 0, "cash_floor_pence": 0,
-    "pressure_signals": 0,
+    "pressure_signals": 0, "first_payment": False,
 }
 
 

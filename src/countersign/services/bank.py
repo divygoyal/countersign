@@ -242,9 +242,14 @@ def create_app(
         return JSONResponse(_transfer(row), status_code=201)
 
     @app.get("/v1/transfers")
-    def list_transfers(status: str | None = None, role: str = Depends(who)) -> list[dict]:
-        rows = store.q("SELECT * FROM transfers WHERE status=? ORDER BY created", (status,)) if status else \
-            store.q("SELECT * FROM transfers ORDER BY created")
+    def list_transfers(status: str | None = None, idempotency_key: str | None = None,
+                       role: str = Depends(who)) -> list[dict]:
+        if idempotency_key:
+            rows = store.q("SELECT * FROM transfers WHERE idem_key=?", (idempotency_key,))
+        elif status:
+            rows = store.q("SELECT * FROM transfers WHERE status=? ORDER BY created", (status,))
+        else:
+            rows = store.q("SELECT * FROM transfers ORDER BY created")
         return [_transfer(r) for r in rows]
 
     @app.get("/v1/transfers/{tid}")

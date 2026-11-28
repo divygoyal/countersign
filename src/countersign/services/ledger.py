@@ -170,6 +170,13 @@ class Ledger:
 
     # ---------------------------------------------------------------- vendor status
 
+    def record_settled_payment(self, vendor_id: str) -> None:
+        """A clean payment builds the supplier's history (autopay is earned, see rule D4)."""
+        with self._lock:
+            v = self._require_vendor(vendor_id)
+            v = v.model_copy(update={"payments_to_date": v.payments_to_date + 1})
+            self._db.execute("UPDATE vendors SET body=? WHERE id=?", (v.model_dump_json(), v.id))
+
     def freeze_vendor(self, vendor_id: str, reason: str) -> Vendor:
         """Stop every payment to a vendor until a human verifies it (e.g. after a bank-change request)."""
         with self._lock:
