@@ -147,7 +147,8 @@ class ToolBox:
                                f"A bill passed every check but needs your approval: {'; '.join(verdict.reasons)}.\n"
                                f"Payment {pid}: {fmt(pay_amount)} to the account on file, on {plan.pay_on:%a %d %b}.\n"
                                f"Approval code: {payment.approval_hash[:12]}\n"
-                               f"Approve with: countersign approve {pid} {payment.approval_hash[:12]}", st.case.id)
+                               f"Approve with: countersign approve {pid} {payment.approval_hash[:12]}", st.case.id,
+                               buttons=[(f"Approve {fmt(pay_amount)}", f"APPROVE {pid} {payment.approval_hash[:12]}")])
             return {"decision": "NEEDS_APPROVAL", "payment_id": pid, "amount": fmt(pay_amount),
                     "reasons": verdict.reasons}
         return {"decision": "SCHEDULED", "payment_id": pid, "amount": fmt(pay_amount),
@@ -198,7 +199,7 @@ class ToolBox:
                            f"A message asked us to pay {vendor.name} at a different bank account (case {st.case.id}). "
                            "Payments to this supplier are frozen. To verify, call them on the number already in your "
                            "records, not one from the email. A second person should approve any change.",
-                           st.case.id)
+                           st.case.id, urgent=True)
         return {"started": True, "vendor_frozen": vid,
                 "verification": "asked the contact on file to confirm by phone; owner alerted"}
 
@@ -217,7 +218,8 @@ class ToolBox:
         sent = await notify_owner(self.rt, f"Needs you: {reason.replace('_', ' ')} (case {st.case.id})",
                                   f"Case {st.case.id}: message from {st.parsed.from_domain} with subject "
                                   f"[{safe_token(st.parsed.subject, 80)}].\nWhat the checks found: {failed or 'see trace'}."
-                                  "\nNothing has been paid.", st.case.id)
+                                  "\nNothing has been paid.", st.case.id,
+                                  urgent=reason in ("suspected_fraud", "impersonation", "tampered_document"))
         return {"owner_alerted": sent, "reason": reason}
 
     async def t_mark_duplicate(self, args: dict, st: CaseState) -> dict:

@@ -152,6 +152,11 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
     sb = SimpleNamespace(rt=rt, store=store, agent=Agent(rt), payrun=payrun, run_dir=run_dir, run_id=run_id,
                          smtp_port=smtp_port, provider=provider, status="completed", verified=None,
                          dashboard_url=dash[2] if dash else None)
+    from .phone import listen, topic
+
+    phone_task = asyncio.create_task(listen(rt)) if topic() and purpose == "demo" else None
+    if phone_task:
+        say("  phone: alerts with STOP/Approve buttons go to your ntfy topic")
     try:
         yield sb
     except Killed as k:
@@ -159,6 +164,8 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
         sb.status = f"stopped by the kill switch: {k}"
         trace.emit("run.stopped", reason=str(k), voided=[p.id for p in ledger.payments("voided")])
     finally:
+        if phone_task:
+            phone_task.cancel()
         trace.close(status=sb.status, stats=rt.stats.to_json())
         if dash and hold:
             say(f"\n  Run finished. The dashboard stays up at {dash[2]} until you press Ctrl+C.")
