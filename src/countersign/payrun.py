@@ -102,6 +102,7 @@ class PayRun:
         rt = self.rt
         deadline, settled = time.monotonic() + timeout_s, []
         while time.monotonic() < deadline:
+            rt.control.check()  # a STOP during the settlement window ends the run here, not "completed"
             pending = rt.ledger.payments("pending")
             if not pending:
                 break

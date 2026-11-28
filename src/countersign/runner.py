@@ -143,6 +143,7 @@ async def run_demo(home: Path, model: str = "auto", replay: str | None = None, w
             say(f"    {len(pending)} transfer(s) pending; settling in {rules.settlement_window_s}s "
                 f"(money at risk {fmt(sum(p.amount_pence for p in pending))}; STOP voids them)")
         await payrun.settle(timeout_s=rules.settlement_window_s + 15)
+        control.check()
         text, data = build_digest(rt)
         await notify_owner(rt, "Overnight accounts-payable report", text)
         trace.emit("digest", text=text, **data)
