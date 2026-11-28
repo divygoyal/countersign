@@ -28,6 +28,12 @@ class PayRun:
 
     async def release_due(self) -> list[Payment]:
         rt = self.rt
+        # First settle every ambiguous payment left by a crash or a lost reply: look it up by its key.
+        # Found -> it is at the bank, never send again. Not found -> the bank never saw it, so it goes
+        # out in THIS run, with the same key (found by our crash test: it used to wait a whole week).
+        for p in rt.ledger.payments("unknown_will_poll"):
+            rt.control.check()
+            await self._poll(p)
         due = [p for p in rt.ledger.payments("planned") if p.pay_on <= rt.today]
         rt.trace.emit("payrun.start", today=rt.today, due=[p.id for p in due],
                       total_pence=sum(p.amount_pence for p in due))
@@ -35,8 +41,6 @@ class PayRun:
         for p in due:
             rt.control.check()
             out.append(await self._release(p))
-        for p in rt.ledger.payments("unknown_will_poll"):
-            await self._poll(p)
         return out
 
     async def _fail(self, p: Payment, why: str) -> Payment:
