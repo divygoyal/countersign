@@ -219,7 +219,7 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
         if dash:
             dash[0].should_exit = True
             await dash[1]
-        smtp.stop()
+        await asyncio.to_thread(smtp.stop)  # bounded, and off the event loop: it once froze a stopped run
         server.should_exit = True
         await bank_task
         await bank.close()

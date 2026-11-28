@@ -105,8 +105,28 @@ class SandboxSMTP:
     def start(self) -> None:
         self._controller.start()
 
-    def stop(self) -> None:
-        self._controller.stop()
+    def stop(self, timeout: float = 3.0) -> bool:
+        """Stop the server without ever hanging the caller. False: its thread was still winding down.
+
+        aiosmtpd's own stop() joins the server thread with no time limit, and on Python 3.12 that thread
+        waits in Server.wait_closed() until every connection has closed. A connection caught half set up
+        when the server stopped never closes, so pressing STOP while an email was being delivered froze
+        the whole run at teardown (found by the kill-switch benchmark: 1 night in 5). The thread is a
+        daemon and its listening socket is already closed, so leaving it behind costs nothing."""
+        c = self._controller
+        if c._thread is None:
+            return True
+        if c._thread.is_alive():
+            try:
+                c.loop.call_soon_threadsafe(c.cancel_tasks)
+            except RuntimeError:  # its loop closed in the meantime: the thread is finishing on its own
+                pass
+            c._thread.join(timeout)
+        if c._thread.is_alive():
+            return False
+        c._thread = None
+        c._cleanup()
+        return True
 
 
 def send(msg: EmailMessage, host: str = "127.0.0.1", port: int = 2525) -> None:
