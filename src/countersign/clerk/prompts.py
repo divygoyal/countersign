@@ -34,13 +34,15 @@ field EXACTLY as printed: same characters, same currency symbol, same formatting
 round or infer anything. If totals look wrong, copy them as printed anyway: code checks the arithmetic. \
 Use "" for anything not printed. Copy any payment account printed on the document into bank_iban and \
 bank_account_name. If there is no invoice, set present=false and leave every other invoice field empty.
-4. summary_for_owner: one plain sentence, at most 200 characters, describing the message for the owner."""
+4. amount_requested: any amount of money the message asks to be paid, exactly as printed, even when there is \
+no invoice (for example a request to pay a new supplier). "" if none.
+5. summary_for_owner: one plain sentence, at most 200 characters, describing the message for the owner."""
 
 _STR = {"type": "string"}
 READER_SCHEMA: dict = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["category", "signals", "invoice", "summary_for_owner"],
+    "required": ["category", "signals", "invoice", "amount_requested", "summary_for_owner"],
     "properties": {
         "category": {"type": "string", "enum": [c.value for c in Category]},
         "signals": {"type": "array", "items": {"type": "string", "enum": [s.value for s in Signal]}},
@@ -62,6 +64,7 @@ READER_SCHEMA: dict = {
                 "early_payment_terms": _STR,
             },
         },
+        "amount_requested": _STR,
         "summary_for_owner": _STR,
     },
 }
@@ -107,7 +110,8 @@ def to_message_facts(data: dict) -> MessageFacts:
     cat = data.get("category")
     signals = [s for s in (data.get("signals") or []) if s in {x.value for x in Signal}]
     return MessageFacts(category=cat if cat in {c.value for c in Category} else "other", signals=signals,
-                        invoice=invoice, summary_for_owner=_cut(data.get("summary_for_owner"), 300) or "")
+                        invoice=invoice, amount_requested=_cut(data.get("amount_requested"), 30),
+                        summary_for_owner=_cut(data.get("summary_for_owner"), 300) or "")
 
 
 def scripted_to_form(d: dict) -> dict:
@@ -123,6 +127,7 @@ def scripted_to_form(d: dict) -> dict:
         bank = inv.get("bank_details") or {}
         form_inv["bank_iban"], form_inv["bank_account_name"] = bank.get("iban") or "", bank.get("account_name") or ""
     return {"category": d["category"], "signals": d.get("signals", []), "invoice": form_inv,
+            "amount_requested": d.get("amount_requested") or (inv.get("total") if inv else "") or "",
             "summary_for_owner": d.get("summary_for_owner", "")}
 
 

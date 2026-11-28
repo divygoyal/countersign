@@ -270,6 +270,10 @@ def run_checks(parsed: ParsedMessage, facts: MessageFacts | None, ledger: Ledger
 
     inv: InvoiceFacts | None = facts.invoice if facts else None
     if not inv:
+        asked = _amount_or_none(facts.amount_requested) if facts else None
+        if asked:
+            r.total_pence = asked
+            r.add("money_request", WARN, f"asks for {asked / 100:,.2f} with no invoice to check it against")
         r.add("invoice", SKIP, "no invoice in this message")
         return r
 

@@ -180,6 +180,7 @@ class MessageFacts(BaseModel):
     category: Category
     signals: list[Signal] = Field(default_factory=list)
     invoice: InvoiceFacts | None = None
+    amount_requested: str | None = Field(default=None, max_length=30)  # any money asked for, even with no invoice
     summary_for_owner: str = Field(default="", max_length=300)  # shown to the human only, never to the Clerk
 
 

@@ -93,12 +93,28 @@ async def start_dashboard(hub, control, approve_fn=None, mail_store=None, port: 
     return server, task, f"http://127.0.0.1:{port}/"
 
 
+def _quiet_windows_socket_noise() -> None:
+    """Windows' proactor loop prints a traceback when a server closes an idle keep-alive connection
+    (WinError 10054). It is harmless and changes nothing; every other error is still reported."""
+    loop = asyncio.get_running_loop()
+
+    def handler(lp, context):
+        exc = context.get("exception")
+        if isinstance(exc, (ConnectionResetError, ConnectionAbortedError)) and "_call_connection_lost" in str(
+                context.get("handle", "")):
+            return
+        lp.default_exception_handler(context)
+
+    loop.set_exception_handler(handler)
+
+
 @asynccontextmanager
 async def sandbox(home: Path, model: str = "auto", replay: str | None = None, window: float | None = None,
                   fail_rate: float = 0.0, drop_rate: float = 0.0, purpose: str = "demo",
                   dashboard: bool = False, hold: bool = False, say=print, control_home: Path | None = None,
                   provider=None):
     load_dotenv(ROOT / ".env")
+    _quiet_windows_socket_noise()
     world = build_world()
     rules = world.rules if window is None else world.rules.model_copy(update={"settlement_window_s": int(window)})
     provider = provider or make_provider(model, replay)
