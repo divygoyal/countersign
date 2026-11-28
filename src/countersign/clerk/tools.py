@@ -140,7 +140,8 @@ class ToolBox:
         rt.ledger.add_payment(payment)
         st.bill.status = "scheduled" if status == "planned" else "awaiting_owner"
         rt.ledger.update_bill(st.bill)
-        rt.trace.emit("payment.planned", case_id=st.case.id, payment=payment.model_dump(mode="json"))
+        rt.trace.emit("payment.planned", case_id=st.case.id, payment=payment.model_dump(mode="json"),
+                      vendor_name=rt.ledger.vendor(r.vendor_id).name, iban_tail=payee.value.iban[-4:])
         if status == "awaiting_owner":
             await notify_owner(rt, f"Approval needed: {fmt(pay_amount)} to {rt.ledger.vendor(r.vendor_id).name}",
                                f"A bill passed every check but needs your approval: {'; '.join(verdict.reasons)}.\n"

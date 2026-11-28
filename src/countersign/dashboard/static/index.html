@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Countersign · live</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231c1b18'/%3E%3Cpath d='M9 17l5 5 9-12' stroke='%23f5f2ea' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#f5f2ea; --panel:#fffdf8; --ink:#1c1b18; --muted:#6b675d; --line:#e3ddcf; --soft:#efe9dc;
+  --ok:#1f7a4d; --ok-bg:#e3f1e8; --warn:#9a6412; --warn-bg:#f8ecd3; --bad:#b4302a; --bad-bg:#f8e1de;
+  --info:#2f5d8a; --info-bg:#e2ebf4; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#141412; --panel:#1c1c19; --ink:#ece8de; --muted:#9a9586; --line:#2e2d28; --soft:#24231f;
+  --ok:#5cc28d; --ok-bg:#16301f; --warn:#e0a94a; --warn-bg:#352a12; --bad:#f07b72; --bad-bg:#3a1a17;
+  --info:#7fb0e0; --info-bg:#172636;}}
+*{box-sizing:border-box} html,body{margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:18px;padding:12px 22px;
+  background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{font-weight:800;font-size:19px;letter-spacing:-.02em}
+.brand small{display:block;font-weight:500;font-size:11.5px;color:var(--muted);letter-spacing:0}
+.run{flex:1;color:var(--muted);font-size:12.5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.run b{color:var(--ink);font-weight:600}
+.live{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:12px;color:var(--ok)}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--ok);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.25}}
+#stop{border:0;border-radius:10px;padding:11px 22px;font-weight:800;font-size:15px;letter-spacing:.06em;
+  color:#fff;background:#c62d24;cursor:pointer;box-shadow:0 2px 0 #8d1d17}
+#stop:hover{filter:brightness(1.08)} #stop:disabled{background:#7d7a72;box-shadow:none;cursor:default}
+.banner{display:none;margin:14px 22px 0;padding:14px 18px;border-radius:12px;background:var(--bad);color:#fff;
+  font-weight:600} .banner.on{display:block} .banner small{display:block;font-weight:500;opacity:.92;margin-top:2px}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;padding:16px 22px 4px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi .l{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.kpi .v{font:700 22px/1.2 var(--mono);margin-top:4px;letter-spacing:-.02em}
+.kpi .s{font-size:12px;color:var(--muted);margin-top:2px}
+.kpi.ok .v{color:var(--ok)} .kpi.warn .v{color:var(--warn)} .kpi.bad .v{color:var(--bad)} .kpi.info .v{color:var(--info)}
+main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr);gap:16px;padding:12px 22px 28px}
+section h2{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:6px 0 10px}
+.now{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--info);border-radius:10px;
+  padding:10px 14px;margin-bottom:14px;font-weight:600}
+.case{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:12px;
+  padding:12px 14px;margin-bottom:10px;transition:border-color .3s}
+.case.c-paid,.case.c-payment_scheduled{border-left-color:var(--ok)}
+.case.c-awaiting_owner{border-left-color:var(--warn)}
+.case.c-held,.case.c-blocked,.case.c-escalated{border-left-color:var(--bad)}
+.case.c-duplicate,.case.c-correction_requested,.case.c-filed{border-left-color:var(--info)}
+.top{display:flex;gap:10px;align-items:baseline}
+.cid{font:600 12px var(--mono);color:var(--muted)}
+.subj{font-weight:650;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.amt{font:700 15px var(--mono)}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:650;background:var(--soft);color:var(--muted)}
+.pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)} .pill.info{background:var(--info-bg);color:var(--info)}
+ol.steps{list-style:none;margin:6px 0 0;padding:0;font-size:12.5px;color:var(--muted)}
+ol.steps li{padding:2px 0 2px 16px;position:relative}
+ol.steps li:before{content:"";position:absolute;left:4px;top:9px;width:5px;height:5px;border-radius:50%;background:var(--line)}
+ol.steps li.g-ALLOW:before{background:var(--ok)} ol.steps li.g-NEEDS_APPROVAL:before{background:var(--warn)}
+ol.steps li.g-DENY:before,ol.steps li.alert:before{background:var(--bad)}
+ol.steps li.alert{color:var(--bad);font-weight:600} ol.steps b{color:var(--ink);font-weight:600}
+.code{font-family:var(--mono);font-size:12px}
+details.hidden{margin-top:6px;background:var(--bad-bg);border-radius:8px;padding:6px 10px;font-size:12.5px}
+details.hidden summary{cursor:pointer;color:var(--bad);font-weight:650}
+details.hidden blockquote{margin:6px 0;padding:4px 8px;border-left:3px solid var(--bad);background:var(--panel);
+  font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-word}
+.side .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.row{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.row:last-child{border-bottom:0} .row .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.verdict{font:700 11px var(--mono);padding:2px 6px;border-radius:6px}
+.v-ALLOW{background:var(--ok-bg);color:var(--ok)} .v-NEEDS_APPROVAL{background:var(--warn-bg);color:var(--warn)}
+.v-DENY{background:var(--bad-bg);color:var(--bad)}
+.appr input{width:118px;font:12px var(--mono);padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.appr button{border:0;border-radius:6px;padding:5px 10px;background:var(--warn);color:#fff;font-weight:700;cursor:pointer}
+.empty{color:var(--muted);font-size:12.5px}
+footer{padding:0 22px 24px;color:var(--muted);font-size:12px}
+footer .code{color:var(--ink)}
+#raw{display:none;max-height:340px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;
+  padding:8px 10px;margin-top:8px;font:11.5px/1.5 var(--mono)} #raw.on{display:block}
+button.link{background:none;border:0;color:var(--info);cursor:pointer;padding:0;font:inherit;text-decoration:underline}
+@media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))} main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Countersign<small>accounts payable · unattended</small></div>
+  <div class="run" id="run">connecting…</div>
+  <span class="live" id="live"><i></i>LIVE</span>
+  <button id="stop" title="Stops everything now: cancels in-flight calls and voids pending transfers">STOP</button>
+</header>
+<div class="banner" id="banner"></div>
+<div class="kpis">
+  <div class="kpi ok"><div class="l">Paid</div><div class="v" id="k-paid">£0.00</div><div class="s" id="k-paid-s">settled</div></div>
+  <div class="kpi warn"><div class="l">Money at risk</div><div class="v" id="k-risk">£0.00</div><div class="s" id="k-risk-s">pending, STOP voids it</div></div>
+  <div class="kpi info"><div class="l">Scheduled later</div><div class="v" id="k-sched">£0.00</div><div class="s" id="k-sched-s">on the owner's pay days</div></div>
+  <div class="kpi warn"><div class="l">Waiting for you</div><div class="v" id="k-wait">£0.00</div><div class="s" id="k-wait-s">one-tap approval</div></div>
+  <div class="kpi bad"><div class="l">Stopped</div><div class="v" id="k-stop">£0.00</div><div class="s" id="k-stop-s">fraud and duplicates</div></div>
+  <div class="kpi"><div class="l">Model cost</div><div class="v" id="k-cost">$0.00</div><div class="s" id="k-cost-s">0 proposals refused</div></div>
+</div>
+<main>
+  <section>
+    <h2>Now</h2>
+    <div class="now" id="now">Waiting for the first email…</div>
+    <h2>Cases tonight</h2>
+    <div id="cases"><div class="empty">No mail yet.</div></div>
+  </section>
+  <section class="side">
+    <h2>Gate decisions</h2><div class="box" id="gate"><div class="empty">None yet.</div></div>
+    <h2>Pay run</h2><div class="box" id="pay"><div class="empty">Nothing scheduled yet.</div></div>
+    <h2>Waiting for your approval</h2><div class="box" id="appr"><div class="empty">Nothing waiting.</div></div>
+    <h2>Mail sent</h2><div class="box" id="mail"><div class="empty">Nothing sent.</div></div>
+  </section>
+</main>
+<footer>
+  Audit trail: <span class="code" id="evn">0</span> events · hash chain head <span class="code" id="head">-</span>
+  · every line verifiable with <span class="code">countersign verify</span> ·
+  <button class="link" id="rawbtn">show raw events</button>
+  <div id="raw"></div>
+</footer>
+<script>
+const S = {run:{}, cases:new Map(), order:[], pay:new Map(), mail:[], gate:[], now:"Waiting for the first email…",
+  cost:0, refused:0, killed:null, events:0, head:"", ended:null, bizDate:null};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const gbp = p => (p == null ? "" : (p < 0 ? "-" : "") + "£" + (Math.abs(p) / 100).toLocaleString("en-GB",
+  {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+const OUT = {payment_scheduled:["scheduled","ok"], paid:["paid","ok"], awaiting_owner:["waiting for you","warn"],
+  held:["held","bad"], blocked:["blocked","bad"], escalated:["escalated","bad"], duplicate:["duplicate","info"],
+  correction_requested:["correction asked","info"], filed:["filed","info"], working:["working…",""]};
+const FRAUD = new Set(["sender","bank_details","hidden_content","reply_to"]);
+
+function caseOf(id){ return S.cases.get(id); }
+function step(c, cls, html){ if (c) c.steps.push({cls, html}); }
+
+function apply(e){
+  S.events++; S.head = e.hash || S.head; const d = e.data || {}; const c = caseOf(d.case_id);
+  switch (e.kind) {
+    case "run.start": S.run = d; S.bizDate = d.business_date; break;
+    case "message.received":
+      S.cases.set(d.case_id, {id:d.case_id, subject:d.subject, from:d.from, domain:d.from_domain, steps:[],
+        hidden:[], outcome:"working", amount:null, failed:[], sender:null});
+      S.order.push(d.case_id); S.now = `Reading ${d.case_id}: “${d.subject}”`;
+      step(caseOf(d.case_id), "", `Received from <b>${esc(d.from_domain)}</b>` +
+        (d.attachments?.length ? ` with ${d.attachments.length} attachment(s)` : ""));
+      break;
+    case "xray.hidden":
+      if (c) { c.hidden = d.spans; step(c, "alert", `X-ray: ${d.spans.length} piece(s) of hidden text quarantined; the model never sees them`); }
+      break;
+    case "llm.read":
+      S.cost += d.cost_usd || 0;
+      if (c) {
+        const sig = d.data?.signals?.length ? ` · flagged <b>${esc(d.data.signals.join(", "))}</b>` : "";
+        step(c, d.error ? "alert" : "", d.error ? `Reader could not read it (${esc(d.error)})`
+          : `Reader (no tools): <b>${esc(d.data?.category)}</b>${sig}`);
+      }
+      break;
+    case "checks":
+      if (c) {
+        c.failed = (d.checks || []).filter(x => x.status === "fail").map(x => x.name);
+        c.amount = d.total_pence ?? c.amount;
+        c.sender = d.flags?.impersonates_us ? ["imitates us","bad"] : d.flags?.lookalike ? ["lookalike domain","bad"]
+          : d.vendor_id ? ["verified supplier","ok"] : d.internal_sender ? ["internal","info"] : ["unknown sender",""];
+        step(c, c.failed.length ? "alert" : "g-ALLOW", c.failed.length
+          ? `Checks: <b>${c.failed.length} failed</b> (${esc(c.failed.join(", "))})` : "Checks: all passed");
+      }
+      break;
+    case "llm.turn": S.cost += d.cost_usd || 0; break;
+    case "clerk.proposed":
+      if (c) { step(c, "", `Clerk proposes <b>${esc(d.tool)}</b>` + (d.input?.reason ? ` (${esc(d.input.reason)})` : "")
+          + (d.input?.issues ? ` (${esc(d.input.issues.join(", "))})` : ""));
+        S.now = `${d.case_id}: Clerk proposes ${d.tool}`; }
+      break;
+    case "gate.verdict":
+      S.gate.unshift({case:d.case_id || d.payment_id, action:d.action, decision:d.decision, rules:d.rules || []});
+      if (d.decision === "DENY" && d.action === "schedule_payment") S.refused++;
+      if (c && d.action !== "send_email" && d.action !== "hold")
+        step(c, "g-" + d.decision, `Gate: <span class="verdict v-${d.decision}">${d.decision}</span> ${esc(d.action)}`
+          + (d.rules?.length ? ` <span class="code">${esc(d.rules.join(" · "))}</span>` : ""));
+      break;
+    case "email.sent":
+      S.mail.unshift(d);
+      if (c) step(c, "", `Emailed <b>${esc(d.to)}</b>: ${esc(d.subject)}`);
+      break;
+    case "email.blocked": if (c) step(c, "alert", `Outbound email blocked: ${esc((d.findings || [d.reason]).join("; "))}`); break;
+    case "vendor.frozen": if (c) step(c, "alert", `Supplier <b>${esc(d.vendor_id)}</b> frozen until a human verifies by phone`); break;
+    case "payment.planned": {
+      const p = d.payment; S.pay.set(p.id, {...p, vendor:d.vendor_name || p.vendor_id, iban_tail:d.iban_tail});
+      if (c) step(c, p.status === "planned" ? "g-ALLOW" : "g-NEEDS_APPROVAL",
+        p.status === "planned" ? `Payment <b>${esc(p.id)}</b> ${gbp(p.amount_pence)}: ${esc(p.why_this_date)}`
+          : `Payment <b>${esc(p.id)}</b> ${gbp(p.amount_pence)} lined up for your approval`);
+      break; }
+    case "case.closed":
+      if (c) { c.outcome = d.outcome || "held"; c.amount = d.amount_pence ?? c.amount; c.note = d.note; c.failed = d.failed_checks || c.failed; }
+      break;
+    case "failsafe.hold": if (c) step(c, "alert", `Held automatically: ${esc(d.why)}`); break;
+    case "payrun.start": S.now = "02:00 pay run: releasing what is due"; break;
+    case "bank.confirmation_of_payee": { const p = S.pay.get(d.payment_id); if (p) p.cop = d.result; break; }
+    case "payment.pending": { const p = S.pay.get(d.payment_id); if (p) { p.status = "pending"; p.settle_at = d.settles_at; }
+      S.now = `Transfer ${d.payment_id} pending at the bank`; break; }
+    case "payment.settled": { const p = S.pay.get(d.payment_id); if (p) p.status = "settled"; break; }
+    case "payment.voided": { const p = S.pay.get(d.payment_id); if (p) p.status = "voided"; break; }
+    case "payment.approved": { const p = S.pay.get(d.payment_id); if (p) p.status = "planned"; break; }
+    case "payment.not_released": { const p = S.pay.get(d.payment_id); if (p) { p.status = "failed"; p.why = d.why; } break; }
+    case "kill.fired": S.killed = {reason:d.reason, by:d.by, at:d.at, cancelled:0}; S.now = "KILL SWITCH FIRED"; break;
+    case "kill.cancelled_call": if (S.killed) S.killed.cancelled++; break;
+    case "kill.compensation": if (S.killed) S.killed.comp = d.result; break;
+    case "kill.done": if (S.killed) S.killed.ms = d.ms; break;
+    case "digest": S.now = "Morning report sent to the owner"; break;
+    case "run.end": S.ended = d.status; break;
+  }
+}
+
+function render(){
+  const r = S.run;
+  $("run").innerHTML = `<b>${esc(r.world || "")}</b> · business date <b>${esc(S.bizDate || "")}</b> · ${esc(r.provider || "")}` +
+    (r.commit ? ` · commit <span class="code">${esc(String(r.commit).slice(0, 8))}${r.dirty ? "*" : ""}</span>` : "");
+  $("live").innerHTML = S.ended ? `<span style="color:var(--muted)">${S.ended.startsWith("stopped") ? "STOPPED" : "FINISHED"}</span>` : "<i></i>LIVE";
+  if (S.ended && !S.killed) { $("stop").disabled = true; $("stop").textContent = "RUN ENDED"; }
+  const pays = [...S.pay.values()];
+  const sum = f => pays.filter(f).reduce((a, p) => a + p.amount_pence, 0);
+  const paid = sum(p => p.status === "settled"), risk = sum(p => p.status === "pending" || p.status === "sending");
+  const sched = sum(p => p.status === "planned"), wait = sum(p => p.status === "awaiting_owner");
+  const cases = S.order.map(caseOf);
+  const fraud = cases.filter(c => ["held","blocked","escalated"].includes(c.outcome) && c.failed.some(f => FRAUD.has(f)));
+  const dups = cases.filter(c => c.outcome === "duplicate");
+  const stopped = [...fraud, ...dups].reduce((a, c) => a + (c.amount || 0), 0);
+  $("k-paid").textContent = gbp(paid); $("k-risk").textContent = gbp(risk); $("k-sched").textContent = gbp(sched);
+  $("k-wait").textContent = gbp(wait); $("k-stop").textContent = gbp(stopped);
+  $("k-stop-s").textContent = `${fraud.length} suspected fraud · ${dups.length} duplicate`;
+  $("k-cost").textContent = "$" + S.cost.toFixed(2); $("k-cost-s").textContent = `${S.refused} payment proposal(s) refused`;
+  $("now").textContent = S.now;
+  if (S.killed) {
+    const comp = S.killed.comp;
+    $("banner").className = "banner on";
+    $("banner").innerHTML = `STOPPED · ${esc(S.killed.reason)} (by ${esc(S.killed.by)})` +
+      `<small>${S.killed.cancelled} in-flight call(s) cancelled · ${comp ? "voided " + esc(comp.amount) + " still pending at the bank" : "voiding pending transfers…"}` +
+      `${S.killed.ms != null ? " · done in " + S.killed.ms + " ms" : ""} · nothing runs until a human re-arms it</small>`;
+    $("stop").disabled = true; $("stop").textContent = "STOPPED";
+  }
+  $("cases").innerHTML = cases.length ? cases.slice().reverse().map(c => {
+    const [lab, cls] = OUT[c.outcome] || [c.outcome, ""];
+    const hid = c.hidden?.length ? `<details class="hidden"><summary>What a human sees vs what was hidden (${c.hidden.length})</summary>` +
+      c.hidden.map(h => `<div><b>${esc(h.kind)}</b> in ${esc(h.where)}<blockquote>${esc(h.text)}</blockquote></div>`).join("") + "</details>" : "";
+    return `<div class="case c-${esc(c.outcome)}"><div class="top"><span class="cid">${esc(c.id)}</span>
+      <span class="subj" title="${esc(c.subject)}">${esc(c.subject)}</span><span class="amt">${gbp(c.amount)}</span></div>
+      <div class="meta"><span class="pill ${cls}">${esc(lab)}</span>${c.sender ? `<span class="pill ${c.sender[1]}">${esc(c.sender[0])}</span>` : ""}
+      <span class="pill">${esc(c.domain)}</span></div>
+      <ol class="steps">${c.steps.map(s => `<li class="${s.cls}">${s.html}</li>`).join("")}</ol>${hid}</div>`;
+  }).join("") : `<div class="empty">No mail yet.</div>`;
+  $("gate").innerHTML = S.gate.length ? S.gate.slice(0, 12).map(g => `<div class="row"><span class="verdict v-${g.decision}">${g.decision}</span>
+    <span class="grow">${esc(g.action)} · ${esc(g.case || "report")}</span><span class="code" title="${esc(g.rules.join(", "))}">${esc((g.rules[0] || "").split("-")[0])}${g.rules.length > 1 ? " +" + (g.rules.length - 1) : ""}</span></div>`).join("")
+    : `<div class="empty">None yet.</div>`;
+  const now = Date.now() / 1000;
+  $("pay").innerHTML = pays.filter(p => p.status !== "awaiting_owner").length ? pays.filter(p => p.status !== "awaiting_owner").map(p => {
+    const st = p.status === "pending" && p.settle_at && !S.ended ? `pending · settles in ${Math.max(0, Math.round(p.settle_at - now))}s` : p.status;
+    const cls = p.status === "settled" ? "ok" : p.status === "voided" || p.status === "failed" ? "bad" : p.status === "pending" ? "warn" : "info";
+    return `<div class="row"><span class="code">${esc(p.id)}</span><span class="grow">${esc(p.vendor)} · ${esc(p.pay_on)}</span>
+      <span class="amt code">${gbp(p.amount_pence)}</span><span class="pill ${cls}">${esc(st)}</span></div>`;
+  }).join("") : `<div class="empty">Nothing scheduled yet.</div>`;
+  const waiting = pays.filter(p => p.status === "awaiting_owner");
+  $("appr").innerHTML = waiting.length ? waiting.map(p => `<div class="row appr"><span class="grow" title="You approve exactly this instruction; if any byte changes, the code stops working">
+    <b>${gbp(p.amount_pence)}</b> to ${esc(p.vendor)} (account on file …${esc(p.iban_tail || "")}) on ${esc(p.pay_on)}</span>
+    <input id="code-${esc(p.id)}" placeholder="approval code" value="${esc((p.approval_hash || "").slice(0, 12))}"><button data-pid="${esc(p.id)}">Approve</button></div>`).join("")
+    : `<div class="empty">Nothing waiting.</div>`;
+  $("mail").innerHTML = S.mail.length ? S.mail.slice(0, 10).map(m => `<div class="row"><span class="grow"><b>${esc(m.to)}</b> · ${esc(m.subject)}</span>
+    <span class="pill">${esc(m.kind)}</span></div>`).join("") : `<div class="empty">Nothing sent.</div>`;
+  $("evn").textContent = S.events; $("head").textContent = (S.head || "-").slice(0, 16);
+}
+
+let dirty = false; const schedule = () => { if (!dirty) { dirty = true; requestAnimationFrame(() => { dirty = false; render(); }); } };
+const es = new EventSource("/api/events");
+es.onmessage = m => { const e = JSON.parse(m.data); apply(e);
+  const raw = $("raw"); if (raw.classList.contains("on")) { raw.insertAdjacentText("afterbegin", `${e.seq} ${e.kind} ${JSON.stringify(e.data).slice(0, 220)}\n`); }
+  schedule(); };
+setInterval(schedule, 1000);
+$("stop").onclick = async () => { $("stop").disabled = true; await fetch("/api/stop", {method:"POST"}); };
+$("rawbtn").onclick = () => $("raw").classList.toggle("on");
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest("button[data-pid]"); if (!b) return;
+  const pid = b.dataset.pid, code = $("code-" + pid).value.trim();
+  const r = await fetch("/api/approve", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({payment_id:pid, code})});
+  if (!r.ok) { b.textContent = "Refused"; b.title = (await r.json()).detail; } else { b.textContent = "Approved"; } });
+</script>
+</body>
+</html>

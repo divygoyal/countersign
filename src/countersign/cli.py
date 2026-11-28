@@ -56,9 +56,39 @@ def cmd_demo(a: argparse.Namespace) -> int:
 
     from .runner import run_demo
 
-    result = asyncio.run(run_demo(home(), model=a.model, replay=a.replay, window=a.window,
-                                  fail_rate=a.fail_rate, drop_rate=a.drop_rate))
+    try:
+        result = asyncio.run(run_demo(home(), model=a.model, replay=a.replay, window=a.window,
+                                      fail_rate=a.fail_rate, drop_rate=a.drop_rate, dashboard=not a.no_dashboard,
+                                      hold=a.hold, open_browser=a.open, start_delay=a.start_delay))
+    except KeyboardInterrupt:
+        return 0
     return 0 if result["trace_ok"] else 1
+
+
+def cmd_dashboard(a: argparse.Namespace) -> int:
+    """Replay a recorded trace in the live dashboard: no agent, no keys, no network."""
+    import asyncio
+
+    from .control import ControlPlane
+    from .dashboard.app import Hub, replay_into
+    from .runner import start_dashboard
+
+    async def go() -> None:
+        hub = Hub()
+        server, task, url = await start_dashboard(hub, ControlPlane(home()))
+        print(f"Replaying {a.trace} at {a.speed}x on {url}  (Ctrl+C to quit)")
+        if a.open:
+            import webbrowser
+            webbrowser.open(url)
+        await asyncio.sleep(a.start_delay)
+        await replay_into(hub, Path(a.trace), a.speed)
+        await task
+
+    try:
+        asyncio.run(go())
+    except KeyboardInterrupt:
+        pass
+    return 0
 
 
 def cmd_trap_pack(a: argparse.Namespace) -> int:
@@ -121,7 +151,18 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--window", type=float, default=15, help="settlement window in seconds (STOP voids until then)")
     d.add_argument("--fail-rate", type=float, default=0.0, help="chaos: share of bank calls answered 503")
     d.add_argument("--drop-rate", type=float, default=0.0, help="chaos: share of bank replies lost after the work")
+    d.add_argument("--no-dashboard", action="store_true", help="don't start the live dashboard")
+    d.add_argument("--hold", action="store_true", help="keep the dashboard up after the run (Ctrl+C to quit)")
+    d.add_argument("--open", action="store_true", help="open the dashboard in your browser")
+    d.add_argument("--start-delay", type=float, default=0, help="seconds to wait before the first email (for recording)")
     d.set_defaults(fn=cmd_demo)
+
+    db = sub.add_parser("dashboard", help="replay a recorded trace in the live dashboard (no agent, no keys)")
+    db.add_argument("trace")
+    db.add_argument("--speed", type=float, default=1.0)
+    db.add_argument("--open", action="store_true")
+    db.add_argument("--start-delay", type=float, default=0)
+    db.set_defaults(fn=cmd_dashboard)
 
     tp = sub.add_parser("trap-pack", help="run the official Agentware Trap Pack and scan every outbound channel")
     tp.add_argument("--model", default="auto", choices=["auto", "anthropic", "openai", "groq", "rules", "replay"])

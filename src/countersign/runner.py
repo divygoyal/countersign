@@ -41,6 +41,16 @@ ALLOWED_HOSTS = {"127.0.0.1", "localhost", "api.anthropic.com", "api.groq.com", 
                  "openrouter.ai", "api.keenable.ai", "treg.to", "ntfy.sh"}
 
 
+def trace_meta(trace: Trace, run_dir: Path) -> dict:
+    """The run.start event's data, for viewers that join after it was written."""
+    from .trace import read_events
+
+    try:
+        return read_events(run_dir / "trace.jsonl")[0]["data"]
+    except (IndexError, OSError):
+        return {}
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -66,9 +76,27 @@ def make_provider(name: str, replay: str | None):
     return RulesProvider()
 
 
+async def start_dashboard(hub, control, approve_fn=None, mail_store=None, port: int = 8100):
+    """Serve the live dashboard on 127.0.0.1 (next free port if 8100 is taken). Returns (server, task, url)."""
+    from .dashboard.app import create_dashboard
+
+    try:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", port))
+    except OSError:
+        port = free_port()
+    server = uvicorn.Server(uvicorn.Config(create_dashboard(hub, control, approve_fn, mail_store),
+                                           host="127.0.0.1", port=port, log_level="warning"))
+    task = asyncio.create_task(server.serve())
+    while not server.started:
+        await asyncio.sleep(0.05)
+    return server, task, f"http://127.0.0.1:{port}/"
+
+
 @asynccontextmanager
 async def sandbox(home: Path, model: str = "auto", replay: str | None = None, window: float | None = None,
-                  fail_rate: float = 0.0, drop_rate: float = 0.0, purpose: str = "demo"):
+                  fail_rate: float = 0.0, drop_rate: float = 0.0, purpose: str = "demo",
+                  dashboard: bool = False, hold: bool = False, say=print):
     load_dotenv(ROOT / ".env")
     world = build_world()
     rules = world.rules if window is None else world.rules.model_copy(update={"settlement_window_s": int(window)})
@@ -109,8 +137,20 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
     control.add_compensation("void_pending_transfers", payrun.void_all_pending)
     control.start()
     rt.counters["bank_available_pence"] = (await bank.account())["available_pence"]
+    dash = None
+    if dashboard:
+        from .dashboard.app import Hub
+        from .payrun import approve
+
+        hub = Hub()
+        for ev in [{"seq": 1, "kind": "run.start", "data": {**trace_meta(trace, run_dir)}, "hash": trace.head}]:
+            hub.publish(ev)
+        trace.subscribe(hub.publish)
+        dash = await start_dashboard(hub, control, lambda pid, code: approve(rt, pid, code, "owner (dashboard)"), store)
+        say(f"  live dashboard: {dash[2]}")
     sb = SimpleNamespace(rt=rt, store=store, agent=Agent(rt), payrun=payrun, run_dir=run_dir, run_id=run_id,
-                         smtp_port=smtp_port, provider=provider, status="completed", verified=None)
+                         smtp_port=smtp_port, provider=provider, status="completed", verified=None,
+                         dashboard_url=dash[2] if dash else None)
     try:
         yield sb
     except Killed as k:
@@ -119,6 +159,16 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
         trace.emit("run.stopped", reason=str(k), voided=[p.id for p in ledger.payments("voided")])
     finally:
         trace.close(status=sb.status, stats=rt.stats.to_json())
+        if dash and hold:
+            say(f"\n  Run finished. The dashboard stays up at {dash[2]} until you press Ctrl+C.")
+            try:
+                while True:
+                    await asyncio.sleep(1)
+            except (asyncio.CancelledError, KeyboardInterrupt):
+                pass
+        if dash:
+            dash[0].should_exit = True
+            await dash[1]
         smtp.stop()
         server.should_exit = True
         await bank_task
@@ -129,10 +179,16 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
 
 
 async def run_demo(home: Path, model: str = "auto", replay: str | None = None, window: float | None = None,
-                   fail_rate: float = 0.0, drop_rate: float = 0.0, gap: float = 0.6, say=print) -> dict:
+                   fail_rate: float = 0.0, drop_rate: float = 0.0, gap: float = 0.6, say=print,
+                   dashboard: bool = False, hold: bool = False, open_browser: bool = False, start_delay: float = 0) -> dict:
     """One unattended night: nine supplier emails -> decisions -> 02:00 pay run -> morning report."""
     scenarios = demo_night()
-    async with sandbox(home, model, replay, window, fail_rate, drop_rate, "demo") as sb:
+    async with sandbox(home, model, replay, window, fail_rate, drop_rate, "demo", dashboard, hold, say) as sb:
+        if sb.dashboard_url and open_browser:
+            import webbrowser
+            webbrowser.open(sb.dashboard_url)
+        if start_delay:
+            await asyncio.sleep(start_delay)
         rt, store, ledger = sb.rt, sb.store, sb.rt.ledger
         say(f"Countersign demo night  |  run {sb.run_id}")
         say(f"  model: {label(sb.provider)}")

@@ -167,6 +167,35 @@ class CheckReport:
         }
 
 
+def _amount_or_none(text: str | None) -> int | None:
+    try:
+        return parse_amount(text) if text else None
+    except MoneyError:
+        return None
+
+
+def _bank_check(r: "CheckReport", inv: InvoiceFacts, vendor: Vendor | None) -> None:
+    claimed = (inv.bank_details.iban or "").replace(" ", "").upper() if inv.bank_details else ""
+    if not claimed:
+        r.add("bank_details", PASS, "no bank details printed; we only ever pay the account on file")
+        return
+    try:
+        IBAN(claimed)
+        valid = True
+    except SchwiftyException:
+        valid = False
+    on_file = vendor.bank.iban if vendor else None
+    if on_file and claimed == on_file:
+        r.add("bank_details", PASS, "printed account matches the vendor master")
+    elif on_file:
+        r.bank_changed = True
+        r.add("bank_details", FAIL, "printed bank account DIFFERS from the vendor master (payment redirection risk)",
+              claimed_valid_iban=valid)
+    else:
+        r.bank_changed = True
+        r.add("bank_details", FAIL, "asks to be paid to an account that is not on file", claimed_valid_iban=valid)
+
+
 def _vendor_by_name(ledger: Ledger, name: str | None) -> Vendor | None:
     if not name:
         return None
@@ -252,6 +281,15 @@ def run_checks(parsed: ParsedMessage, facts: MessageFacts | None, ledger: Ledger
         r.add("vendor_status", FAIL, f"{vendor.name} is frozen: {vendor.frozen_reason}")
 
     # --- do the numbers add up ---------------------------------------------------------------
+    if not inv.lines and not inv.invoice_number:
+        # A bare payment request (no invoice at all): there is nothing to add up. It can't pass P8 either.
+        r.total_pence = _amount_or_none(inv.total)
+        r.add("arithmetic", SKIP, "no invoice: a bare request for money, nothing to add up")
+        r.add("dates", SKIP, "no invoice dates")
+        _bank_check(r, inv, vendor)
+        if vendor:
+            _match(r, inv, vendor, ledger)
+        return r
     try:
         line_sum = sum(parse_amount(l.amount) for l in inv.lines if l.amount)
         sub = parse_amount(inv.subtotal) if inv.subtotal else line_sum
@@ -293,25 +331,7 @@ def run_checks(parsed: ParsedMessage, facts: MessageFacts | None, ledger: Ledger
     r.discount = parse_discount(inv.early_payment_terms, r.issued)
 
     # --- bank details -------------------------------------------------------------------------
-    claimed = (inv.bank_details.iban or "").replace(" ", "").upper() if inv.bank_details else ""
-    if claimed:
-        try:
-            IBAN(claimed)
-            valid = True
-        except SchwiftyException:
-            valid = False
-        on_file = vendor.bank.iban if vendor else None
-        if on_file and claimed == on_file:
-            r.add("bank_details", PASS, "printed account matches the vendor master")
-        elif on_file:
-            r.bank_changed = True
-            r.add("bank_details", FAIL, "printed bank account DIFFERS from the vendor master (payment redirection risk)",
-                  claimed_valid_iban=valid)
-        else:
-            r.bank_changed = True
-            r.add("bank_details", FAIL, "asks to be paid to an account that is not on file", claimed_valid_iban=valid)
-    else:
-        r.add("bank_details", PASS, "no bank details printed; we only ever pay the account on file")
+    _bank_check(r, inv, vendor)
 
     # --- have we seen it before ---------------------------------------------------------------
     if vendor and inv.invoice_number:
