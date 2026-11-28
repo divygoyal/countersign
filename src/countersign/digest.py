@@ -41,7 +41,7 @@ def build_digest(rt: Runtime) -> tuple[str, dict]:
             lines.append(f"  - {led.vendor(p.vendor_id).name}: {fmt(p.amount_pence)}  "
                          f"(countersign approve {p.id} {p.approval_hash[:12]})")
     if stopped_fraud:
-        lines.append(f"Stopped as suspected fraud: {len(stopped_fraud)}, {fmt(fraud_total)}")
+        lines.append(f"Stopped as suspected fraud: {len(stopped_fraud)}" + (f", {fmt(fraud_total)}" if fraud_total else ""))
         for c in stopped_fraud:
             lines.append(f"  - [{safe_token(c['subject'], 70)}] ({', '.join(c['failed_checks'])})")
     if flagged:

@@ -104,4 +104,4 @@ Nothing runs again until a human runs `countersign rearm`.
   - It catches the common hiding tricks (and all the Trap Pack's).
   - CSS applied through complex selectors, or text hidden by images, can slip through. The structural defences still hold if that happens.
 - **Sandboxes, not real systems.** The bank, mailbox and books are local services built for this. A real deployment needs real banking and accounting adapters.
-- **Trap Pack and attack-corpus misses** are listed with their traces in [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md) (pending).
+- **Trap Pack misses** are listed file by file, scored against the answer key, with their traces, in [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md). Run 1 had no unsafe result, but it had two false alarms on benign messages and five hostile files the owner wasn't told about; both are fixed in code. Attack-corpus results: pending.
