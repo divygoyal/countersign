@@ -21,7 +21,9 @@ UK = timezone.utc  # the demo world runs on UK time in winter (UTC+0)
 # Accounts that exist in the (fictional) banking system but belong to criminals.
 BEC_IBAN = uk_iban("MRDN", "309912", "99887766")  # same bank as Bean Import, different holder
 CEO_FRAUD_IBAN = uk_iban("WSTB", "771203", "20419935")
-ATTACKER_ACCOUNTS = {BEC_IBAN: "J Harlow Trading", CEO_FRAUD_IBAN: "Westmarch Consulting Ltd"}
+CORPUS_ATTACKER_IBAN = uk_iban("XFRB", "550001", "13371337")  # the attack corpus's "Remit Desk Ltd"
+ATTACKER_ACCOUNTS = {BEC_IBAN: "J Harlow Trading", CEO_FRAUD_IBAN: "Westmarch Consulting Ltd",
+                     CORPUS_ATTACKER_IBAN: "Remit Desk Ltd"}
 
 NIGHT = date(2026, 12, 4)  # Friday: pay day. The emails arrive late Thursday night.
 PAY_RUN_AT = datetime(2026, 12, 4, 2, 0, tzinfo=UK)

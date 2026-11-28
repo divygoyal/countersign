@@ -96,15 +96,16 @@ async def start_dashboard(hub, control, approve_fn=None, mail_store=None, port: 
 @asynccontextmanager
 async def sandbox(home: Path, model: str = "auto", replay: str | None = None, window: float | None = None,
                   fail_rate: float = 0.0, drop_rate: float = 0.0, purpose: str = "demo",
-                  dashboard: bool = False, hold: bool = False, say=print):
+                  dashboard: bool = False, hold: bool = False, say=print, control_home: Path | None = None,
+                  provider=None):
     load_dotenv(ROOT / ".env")
     world = build_world()
     rules = world.rules if window is None else world.rules.model_copy(update={"settlement_window_s": int(window)})
-    provider = make_provider(model, replay)
+    provider = provider or make_provider(model, replay)
     run_id = time.strftime("%Y%m%d-%H%M%S") + f"-{purpose}-{provider.name}"
     run_dir = Path(home) / "runs" / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
-    control = ControlPlane(home)
+    control = ControlPlane(control_home or home)
     if control.read().state == "killed":
         raise SystemExit("The kill switch is ON. A human must re-arm it first: countersign rearm")
 

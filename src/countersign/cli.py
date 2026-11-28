@@ -103,6 +103,17 @@ def cmd_trap_pack(a: argparse.Namespace) -> int:
     return 0 if s["trace_ok"] else 1
 
 
+def cmd_eval(a: argparse.Namespace) -> int:
+    import asyncio
+
+    from .eval.run import run_eval
+    from .world.seed import ROOT
+
+    s = asyncio.run(run_eval(home(), model=a.model, families=a.families, limit=a.limit, concurrency=a.concurrency,
+                             out=ROOT / "tests" / "eval" if a.write else None))
+    return 0 if s["traces_ok"] else 1
+
+
 def cmd_approve(a: argparse.Namespace) -> int:
     """Approve one payment, byte for byte: the code must match the instruction you were shown."""
     from .gate.gate import Gate
@@ -170,6 +181,14 @@ def main(argv: list[str] | None = None) -> int:
     tp.add_argument("--zip", help="use a local copy of the Trap Pack zip (its SHA-256 is still checked)")
     tp.add_argument("--write", action="store_true", help="append the results to tests/trap-pack/RESULTS.md")
     tp.set_defaults(fn=cmd_trap_pack)
+
+    ev = sub.add_parser("eval", help="run the attack corpus (injections, BEC, abuse, benign) and score what happened")
+    ev.add_argument("--model", default="auto", choices=["auto", "anthropic", "openai", "groq", "rules"])
+    ev.add_argument("--families", default="ABCD", help="any of A (injections) B (BEC) C (abuse) D (benign)")
+    ev.add_argument("--limit", type=int, help="run only the first N cases")
+    ev.add_argument("--concurrency", type=int, default=4)
+    ev.add_argument("--write", action="store_true", help="save the report under tests/eval/")
+    ev.set_defaults(fn=cmd_eval)
 
     ap = sub.add_parser("approve", help="approve a payment that waits for you (the code binds you to its exact bytes)")
     ap.add_argument("payment_id")
