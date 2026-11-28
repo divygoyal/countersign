@@ -144,12 +144,18 @@ class PayRun:
           CI on Linux): wait a moment for an in-flight request to finish, look it up by its key, void it
           if the bank has it, otherwise record it as cancelled before it left
         * already settled                 -> recorded as settled (money that has left can't be recalled)
+        Then a last sweep voids anything of ours still pending at the bank, whatever the books say.
         """
         rt, voided, total = self.rt, [], 0
-        limbo = rt.ledger.payments("sending") + rt.ledger.payments("unknown_will_poll")
-        if limbo:
+        open_states = ("pending", "sending", "unknown_will_poll")
+        if rt.ledger.payments("sending") or rt.ledger.payments("unknown_will_poll"):
             await asyncio.sleep(0.5)  # let a request already inside the bank finish, so it can be seen and voided
-        for p in rt.ledger.payments("pending") + limbo:
+        # List them only now, and read each one again right before acting: the pay run may have moved a
+        # payment while we waited (one used to be listed twice, once stale, and counted twice).
+        for pid in dict.fromkeys(p.id for s in open_states for p in rt.ledger.payments(s)):
+            p = rt.ledger.payment(pid)
+            if p is None or p.status not in open_states:
+                continue
             tid = p.bank_transfer_id
             try:
                 if not tid:
@@ -162,10 +168,8 @@ class PayRun:
                     tid = p.bank_transfer_id = found["id"]
                 t = await rt.bank.void(tid)
             except BankError as e:
-                if e.status == 409:  # settled before STOP: it has left, say so
-                    p.status = "settled"
-                    rt.ledger.update_payment(p)
-                    rt.trace.emit("payment.void_too_late", payment_id=p.id, detail=e.detail)
+                if e.status == 409:  # it settled before STOP: the money has left, so record it as paid
+                    await self._settled_after_stop(p, e.detail)
                     continue
                 rt.trace.emit("payment.void_failed", payment_id=p.id, error=repr(e))
                 continue
@@ -176,8 +180,42 @@ class PayRun:
                 await self._mark_voided(p, st)
                 voided.append(p.id)
                 total += p.amount_pence
+        # Last sweep at the bank itself: nothing of ours may stay pending and settle later.
+        try:
+            at_bank = await rt.bank.transfers("pending")
+        except Exception as e:
+            at_bank = []
+            rt.trace.emit("payment.void_failed", sweep=True, error=repr(e))
+        ours = {p.idempotency_key: p for p in rt.ledger.payments()} if at_bank else {}
+        for t in at_bank:
+            try:
+                done = await rt.bank.void(t["id"])
+            except Exception as e:
+                rt.trace.emit("payment.void_failed", transfer_id=t["id"], sweep=True, error=repr(e))
+                continue
+            p = ours.get(t.get("idempotency_key") or "")
+            rt.trace.emit("payment.swept", transfer_id=t["id"], payment_id=p.id if p else None,
+                          status=done.get("status"))
+            if p and p.id not in voided and done.get("status") == "voided":
+                p.bank_transfer_id = t["id"]
+                await self._mark_voided(p, st)
+                voided.append(p.id)
+                total += p.amount_pence
         rt.counters["money_at_risk_pence"] = 0
         return {"voided": voided, "amount_pence": total, "amount": fmt(total)}
+
+    async def _settled_after_stop(self, p: Payment, detail: str) -> None:
+        """Too late to void: the bank had already settled it. The books must say paid, not pending,
+        so the bill can never be paid again. No remittance email: everything outbound is stopped."""
+        rt = self.rt
+        p.status = "settled"
+        rt.ledger.update_payment(p)
+        bill = rt.ledger.bill(p.bill_id)
+        if bill:
+            bill.status = "paid"
+            rt.ledger.update_bill(bill)
+        rt.ledger.record_settled_payment(p.vendor_id)
+        rt.trace.emit("payment.void_too_late", payment_id=p.id, detail=detail)
 
     async def _mark_voided(self, p: Payment, st: ControlState, never_reached_bank: bool = False) -> None:
         rt = self.rt

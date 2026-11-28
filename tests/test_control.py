@@ -74,3 +74,50 @@ def test_no_new_call_starts_after_kill(tmp_path):
             await cp.run(call(), "anything")
 
     asyncio.run(scenario())
+
+
+def test_checkpoint_that_sees_stop_first_still_runs_compensation(tmp_path, monkeypatch):
+    """Found by CI on Windows: the agent's own checkpoint read the STOP file before the watcher's next
+    poll, the run ended as stopped, and the compensation (void pending transfers) never ran."""
+    monkeypatch.setattr(ControlPlane, "POLL_S", 3600)  # the watcher will never get there first
+
+    async def scenario():
+        cp = ControlPlane(tmp_path)
+        ran = []
+
+        async def void_pending(st):
+            ran.append(st.reason)
+
+        cp.add_compensation("void_pending_transfers", void_pending)
+        cp.start()
+        await asyncio.sleep(0.05)  # the watcher has polled once (armed) and is now asleep
+        ControlPlane(tmp_path).kill("owner pressed STOP", "another process")
+        with pytest.raises(Killed):
+            cp.check()  # the checkpoint wins the race
+        await cp.quiesce()
+        await cp.quiesce()  # idempotent
+        await cp.stop_watching()
+        return ran
+
+    assert asyncio.run(scenario()) == ["owner pressed STOP"]
+
+
+def test_compensation_runs_once_when_watcher_and_checkpoint_both_see_stop(tmp_path):
+    async def scenario():
+        cp = ControlPlane(tmp_path)
+        ran = []
+
+        async def slow_void(st):
+            ran.append(st.reason)
+            await asyncio.sleep(0.3)
+
+        cp.add_compensation("void_pending_transfers", slow_void)
+        cp.start()
+        cp.kill("STOP", "test")
+        await asyncio.sleep(0.15)  # the watcher has started firing; its compensation is mid-way
+        await cp.quiesce()  # must wait for it, not start a second one
+        assert ran == ["STOP"]
+        await cp.stop_watching()
+        return ran
+
+    assert asyncio.run(scenario()) == ["STOP"]

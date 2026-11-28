@@ -148,6 +148,7 @@ class ControlPlane:
 
     async def stop_watching(self) -> None:
         if self._watcher is not None:
+            await self.quiesce(fire_if_stopped=False)  # never cut a running compensation short
             self._watcher.cancel()
             try:
                 await self._watcher
@@ -159,9 +160,27 @@ class ControlPlane:
         """Automatic tripwire: same effect as the STOP button, from inside the process."""
         await self.fire(self.kill(reason, "tripwire"))
 
-    async def quiesce(self) -> None:
-        """Wait until a fired kill has finished cancelling calls and running compensations."""
-        if self._fired is not None and self._quiesced is not None:
+    @property
+    def fired(self) -> ControlState | None:
+        """The STOP this process has acted on, if any."""
+        return self._fired
+
+    async def quiesce(self, fire_if_stopped: bool = True) -> None:
+        """Make sure a STOP is fully handled before the run winds down.
+
+        The agent's own checkpoint (`check()`) reads the state file too, so it can see a STOP
+        before the watcher's next poll. Then nothing has fired yet, and the compensations
+        (voiding pending transfers) would never run: so fire it here. If a fire is already
+        under way (in the watcher), wait for it to finish. Found by CI on Windows, where the
+        checkpoint won that race and a transfer was left pending at the bank.
+        """
+        if self._fired is None:
+            if fire_if_stopped:
+                st = self.read()
+                if st.state == "killed":
+                    await self.fire(st)
+            return
+        if self._quiesced is not None:
             await self._quiesced.wait()
 
     async def fire(self, st: ControlState) -> None:

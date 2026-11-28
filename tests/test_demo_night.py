@@ -48,8 +48,14 @@ def test_demo_night_end_to_end(tmp_path):
     ledger.close()
 
 
-def test_kill_switch_voids_pending_transfers_mid_run(tmp_path):
-    """Owner presses STOP while the night's payments are still in their settlement window."""
+@pytest.mark.parametrize("watcher", ["polling", "outrun"])
+def test_kill_switch_voids_pending_transfers_mid_run(tmp_path, monkeypatch, watcher):
+    """Owner presses STOP while the night's payments are still in their settlement window.
+
+    "outrun": the watcher never polls, so only the agent's own checkpoint sees the STOP (the race CI
+    on Windows hit: the run stopped but the compensation never ran and a transfer stayed pending)."""
+    if watcher == "outrun":
+        monkeypatch.setattr(ControlPlane, "POLL_S", 3600)
 
     async def scenario():
         home = tmp_path

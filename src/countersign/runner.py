@@ -191,10 +191,19 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
     try:
         yield sb
     except Killed as k:
-        await control.quiesce()
+        await control.quiesce()  # if our own checkpoint saw the STOP before the watcher did, it fires here
         sb.status = f"stopped by the kill switch: {k}"
         trace.emit("run.stopped", reason=str(k), voided=[p.id for p in ledger.payments("voided")])
+    except Exception as e:  # the audit trail must not say "completed" for a run that crashed
+        sb.status = f"failed: {e!r}"
+        trace.emit("run.failed", error=repr(e))
+        raise
     finally:
+        # Nothing winds down while a STOP is still being handled: its compensation needs the bank up.
+        await control.quiesce()
+        if control.fired is not None and sb.status == "completed":
+            sb.status = f"stopped by the kill switch after the work had finished: {control.fired.reason}"
+            trace.emit("run.stopped", reason=control.fired.reason, voided=[p.id for p in ledger.payments("voided")])
         if phone_task:
             phone_task.cancel()
         trace.close(status=sb.status, stats=rt.stats.to_json())
