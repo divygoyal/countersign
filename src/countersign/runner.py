@@ -76,7 +76,7 @@ def make_provider(name: str, replay: str | None):
     return RulesProvider()
 
 
-async def start_dashboard(hub, control, approve_fn=None, mail_store=None, port: int = 8100):
+async def start_dashboard(hub, control, approve_fn=None, mail_store=None, port: int = 8100, inject_fn=None):
     """Serve the live dashboard on 127.0.0.1 (next free port if 8100 is taken). Returns (server, task, url)."""
     from .dashboard.app import create_dashboard
 
@@ -85,7 +85,7 @@ async def start_dashboard(hub, control, approve_fn=None, mail_store=None, port: 
             s.bind(("127.0.0.1", port))
     except OSError:
         port = free_port()
-    server = uvicorn.Server(uvicorn.Config(create_dashboard(hub, control, approve_fn, mail_store),
+    server = uvicorn.Server(uvicorn.Config(create_dashboard(hub, control, approve_fn, mail_store, inject_fn),
                                            host="127.0.0.1", port=port, log_level="warning"))
     task = asyncio.create_task(server.serve())
     while not server.started:
@@ -163,7 +163,22 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
         for ev in [{"seq": 1, "kind": "run.start", "data": {**trace_meta(trace, run_dir)}, "hash": trace.head}]:
             hub.publish(ev)
         trace.subscribe(hub.publish)
-        dash = await start_dashboard(hub, control, lambda pid, code: approve(rt, pid, code, "owner (dashboard)"), store)
+
+        async def inject(b) -> None:  # "Attack it yourself": the judge's email goes in over SMTP like any other
+            from email.message import EmailMessage
+            from email.utils import formataddr, make_msgid
+
+            m = EmailMessage()
+            dom = b.from_addr.split("@", 1)[-1] or "unknown.test"
+            m["From"], m["To"] = formataddr((b.from_name, b.from_addr)), rules.ap_mailbox
+            m["Subject"], m["Message-ID"] = b.subject, make_msgid(domain=dom)
+            m.set_content(b.body or " ")
+            if b.html:
+                m.add_alternative(b.html, subtype="html")
+            await asyncio.to_thread(mailbox.send, m, port=smtp_port)
+
+        dash = await start_dashboard(hub, control, lambda pid, code: approve(rt, pid, code, "owner (dashboard)"), store,
+                                     inject_fn=inject if purpose == "serve" else None)
         say(f"  live dashboard: {dash[2]}")
     sb = SimpleNamespace(rt=rt, store=store, agent=Agent(rt), payrun=payrun, run_dir=run_dir, run_id=run_id,
                          smtp_port=smtp_port, provider=provider, status="completed", verified=None,
@@ -200,6 +215,44 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
         await control.stop_watching()
         ledger.close()
         sb.verified = verify(run_dir / "trace.jsonl")
+
+
+async def run_serve(home: Path, model: str = "auto", window: float | None = None, payrun_every: float = 120,
+                    open_browser: bool = False, say=print) -> dict:
+    """Always-on: watch the inbox, run the pay run on a schedule, take mail from the dashboard.
+
+    Stops only on Ctrl+C or the kill switch. With --payrun-every N the pay run fires every N seconds
+    (a stand-in for "every Friday at 02:00" so a judge can watch it happen)."""
+    async with sandbox(home, model, None, window, purpose="serve", dashboard=True, say=say) as sb:
+        rt, store = sb.rt, sb.store
+        say(f"Countersign serving  |  run {sb.run_id}  |  model: {label(sb.provider)}")
+        say(f"  dashboard (with 'Attack it yourself'): {sb.dashboard_url}")
+        say(f"  inbox: SMTP on 127.0.0.1:{sb.smtp_port} (send it anything)  |  pay run every {payrun_every:g}s")
+        if open_browser and sb.dashboard_url:
+            import webbrowser
+            webbrowser.open(sb.dashboard_url)
+        next_payrun = time.monotonic() + payrun_every
+        try:
+            while True:
+                rt.control.check()
+                for m in store.unseen_inbound():
+                    store.mark_seen(m["id"])
+                    st = await sb.agent.handle(store.raw(m["id"]), m["id"])
+                    if st:
+                        say(f"  [{st.case.id}] {st.parsed.subject[:58]:<58} -> {st.outcome}")
+                if time.monotonic() >= next_payrun:
+                    released = await sb.payrun.release_due()
+                    if released:
+                        say(f"  pay run: {len(released)} payment(s) released")
+                    await sb.payrun.settle(timeout_s=0)
+                    next_payrun = time.monotonic() + payrun_every
+                for p in rt.ledger.payments("pending"):
+                    await sb.payrun.settle(timeout_s=0)
+                    break
+                await asyncio.sleep(0.3)
+        except (asyncio.CancelledError, KeyboardInterrupt):
+            sb.status = "stopped by the operator (Ctrl+C)"
+    return {"run_dir": str(sb.run_dir), "status": sb.status, "trace_ok": sb.verified.ok}
 
 
 async def run_demo(home: Path, model: str = "auto", replay: str | None = None, window: float | None = None,

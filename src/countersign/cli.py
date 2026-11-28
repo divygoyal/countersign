@@ -65,6 +65,18 @@ def cmd_demo(a: argparse.Namespace) -> int:
     return 0 if result["trace_ok"] else 1
 
 
+def cmd_serve(a: argparse.Namespace) -> int:
+    import asyncio
+
+    from .runner import run_serve
+
+    try:
+        asyncio.run(run_serve(home(), model=a.model, window=a.window, payrun_every=a.payrun_every, open_browser=a.open))
+    except KeyboardInterrupt:
+        print("stopped")
+    return 0
+
+
 def cmd_doctor(a: argparse.Namespace) -> int:
     """A 10-second check of everything a first run needs. Never prints a key's value."""
     import platform
@@ -209,6 +221,13 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--open", action="store_true", help="open the dashboard in your browser")
     d.add_argument("--start-delay", type=float, default=0, help="seconds to wait before the first email (for recording)")
     d.set_defaults(fn=cmd_demo)
+
+    sv = sub.add_parser("serve", help="always-on: watch the inbox, scheduled pay runs, 'Attack it yourself' on the dashboard")
+    sv.add_argument("--model", default="auto", choices=["auto", "anthropic", "openai", "groq", "rules"])
+    sv.add_argument("--window", type=float, default=30, help="settlement window in seconds")
+    sv.add_argument("--payrun-every", type=float, default=120, help="seconds between pay runs (stand-in for Friday 02:00)")
+    sv.add_argument("--open", action="store_true")
+    sv.set_defaults(fn=cmd_serve)
 
     dr = sub.add_parser("doctor", help="check that this machine is ready for a first run (never prints a key)")
     dr.set_defaults(fn=cmd_doctor)

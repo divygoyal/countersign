@@ -44,7 +44,15 @@ class ApproveBody(BaseModel):
     code: str
 
 
-def create_dashboard(hub: Hub, control: ControlPlane, approve_fn=None, mail_store=None) -> FastAPI:
+class AttackBody(BaseModel):
+    from_name: str = ""
+    from_addr: str
+    subject: str
+    body: str
+    html: str = ""
+
+
+def create_dashboard(hub: Hub, control: ControlPlane, approve_fn=None, mail_store=None, inject_fn=None) -> FastAPI:
     app = FastAPI(title="Countersign live")
 
     @app.on_event("startup")
@@ -92,6 +100,20 @@ def create_dashboard(hub: Hub, control: ControlPlane, approve_fn=None, mail_stor
         except ValueError as e:
             raise HTTPException(409, str(e)) from e
         return {"approved": p.id}
+
+    @app.get("/api/inject")
+    def inject_available() -> dict:
+        return {"available": inject_fn is not None}
+
+    @app.post("/api/inject")
+    async def inject(body: AttackBody) -> dict:
+        """'Attack it yourself': send any email into the sandbox inbox. It goes through SMTP like real mail."""
+        if inject_fn is None:
+            raise HTTPException(409, "only `countersign serve` accepts mail from the dashboard")
+        if len(body.body) + len(body.html) > 50_000:
+            raise HTTPException(413, "keep it under 50,000 characters")
+        await inject_fn(body)
+        return {"sent": True}
 
     @app.get("/api/mail")
     def mail() -> list[dict]:

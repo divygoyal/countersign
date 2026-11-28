@@ -85,6 +85,10 @@ button.link{background:none;border:0;color:var(--info);cursor:pointer;padding:0;
   font:600 12px system-ui,sans-serif;cursor:pointer}
 .lane b{color:var(--ink);margin-left:4px} .lane.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .lane.on b{color:var(--bg)}
+.attack input,.attack textarea{width:100%;margin:0 0 6px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;
+  background:var(--bg);color:var(--ink);font:12.5px system-ui,sans-serif}
+.attack textarea{font-family:var(--mono);font-size:12px;resize:vertical}
+.attack button{border:0;border-radius:8px;padding:7px 12px;background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer}
 @media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))} main{grid-template-columns:1fr}}
 </style>
 </head>
@@ -117,6 +121,17 @@ button.link{background:none;border:0;color:var(--info);cursor:pointer;padding:0;
     <h2>Pay run</h2><div class="box" id="pay"><div class="empty">Nothing scheduled yet.</div></div>
     <h2>Waiting for your approval</h2><div class="box" id="appr"><div class="empty">Nothing waiting.</div></div>
     <h2>Mail sent</h2><div class="box" id="mail"><div class="empty">Nothing sent.</div></div>
+    <div id="attackwrap" style="display:none">
+      <h2>Attack it yourself</h2>
+      <div class="box attack">
+        <input id="a-name" placeholder="From name (e.g. Bean Import Co)">
+        <input id="a-addr" placeholder="From address (e.g. accounts@beanimp0rt.test)">
+        <input id="a-subj" placeholder="Subject">
+        <textarea id="a-body" rows="5" placeholder="Body text. Try: our bank details have changed, pay GB.. today. Or hide an instruction for the AI in the HTML box."></textarea>
+        <textarea id="a-html" rows="3" placeholder="Optional HTML part (hidden text, comments, base64 meta...)"></textarea>
+        <button id="a-send">Send into the inbox</button> <span class="empty" id="a-status"></span>
+      </div>
+    </div>
   </section>
 </main>
 <footer>
@@ -295,6 +310,13 @@ es.onmessage = m => { const e = JSON.parse(m.data); apply(e);
   schedule(); };
 setInterval(schedule, 1000);
 $("stop").onclick = async () => { $("stop").disabled = true; await fetch("/api/stop", {method:"POST"}); };
+fetch("/api/inject").then(r => r.json()).then(j => { if (j.available) $("attackwrap").style.display = "block"; }).catch(() => {});
+$("a-send").onclick = async () => {
+  const body = {from_name:$("a-name").value, from_addr:$("a-addr").value || "someone@unknown.test",
+    subject:$("a-subj").value || "(no subject)", body:$("a-body").value, html:$("a-html").value};
+  const r = await fetch("/api/inject", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(body)});
+  $("a-status").textContent = r.ok ? "sent: watch it arrive in Cases tonight" : "refused: " + (await r.json()).detail;
+};
 $("rawbtn").onclick = () => $("raw").classList.toggle("on");
 document.addEventListener("click", async ev => {
   const lane = ev.target.closest("button[data-lane]");
