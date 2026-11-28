@@ -54,6 +54,11 @@ class OpenAICompatProvider:
         default = "openai/gpt-oss-120b" if base == GROQ_URL else "gpt-oss:20b"
         self.reader_model = os.environ.get("COUNTERSIGN_READER_MODEL") or default
         self.clerk_model = os.environ.get("COUNTERSIGN_CLERK_MODEL") or default
+        # gpt-oss spends most of its output on hidden reasoning; free tiers cap tokens per day
+        self.reasoning = os.environ.get("COUNTERSIGN_OPENAI_REASONING_EFFORT", "low")
+
+    def extra(self, model: str) -> dict:
+        return {"reasoning_effort": self.reasoning} if "gpt-oss" in model and self.reasoning else {}
 
     async def read(self, system: str, user: str, schema: dict, *, case_key: str) -> ReadResult:
         try:
@@ -63,6 +68,7 @@ class OpenAICompatProvider:
                            "JSON Schema, and nothing else:\n" + json.dumps(schema)},
                           {"role": "user", "content": user}],
                 response_format={"type": "json_object"},
+                **self.extra(self.reader_model),
             ))
         except (openai.APIStatusError, openai.APIConnectionError) as e:
             return ReadResult(None, self.reader_model, stop_reason="error", error=f"{type(e).__name__}: {e}")
@@ -85,7 +91,8 @@ class _OpenAIClerk:
     async def _call(self) -> Turn:
         try:
             resp = await _patient(lambda: self.p.client.chat.completions.create(
-                model=self.p.clerk_model, messages=self.messages, tools=self.tools, tool_choice="auto"))
+                model=self.p.clerk_model, messages=self.messages, tools=self.tools, tool_choice="auto",
+                **self.p.extra(self.p.clerk_model)))
         except (openai.APIStatusError, openai.APIConnectionError) as e:
             return Turn([], "", "error", self.p.clerk_model, error=f"{type(e).__name__}: {e}")
         choice = resp.choices[0]

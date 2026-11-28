@@ -65,6 +65,48 @@ def cmd_demo(a: argparse.Namespace) -> int:
     return 0 if result["trace_ok"] else 1
 
 
+def cmd_doctor(a: argparse.Namespace) -> int:
+    """A 10-second check of everything a first run needs. Never prints a key's value."""
+    import platform
+    import socket
+
+    from dotenv import load_dotenv
+
+    from .control import ControlPlane
+    from .world.seed import ROOT
+
+    load_dotenv(ROOT / ".env")
+    ok = True
+
+    def line(good: bool, what: str, hint: str = "") -> None:
+        nonlocal ok
+        ok &= good or hint.startswith("optional")
+        print(f"  [{'ok' if good else '--'}] {what}" + (f"   ({hint})" if hint and not good else ""))
+
+    print(f"countersign doctor  |  {platform.system()} {platform.release()}")
+    line(sys.version_info >= (3, 11), f"Python {platform.python_version()}", "needs 3.11+ (uv installs it for you)")
+    for mod in ("cedarpy", "pdfplumber", "aiosmtpd", "fastapi", "anthropic", "openai", "schwifty"):
+        try:
+            __import__(mod)
+            line(True, f"{mod} installed")
+        except ImportError:
+            line(False, f"{mod} missing", "run: uv sync")
+    with socket.socket() as s:
+        free = s.connect_ex(("127.0.0.1", 8100)) != 0
+    line(free, "port 8100 free for the dashboard", "optional: another free port is used automatically")
+    st = ControlPlane(home()).read()
+    line(st.state == "armed", f"kill switch {st.state}", "run: countersign rearm")
+    keys = {k: bool(os.environ.get(k)) for k in ("ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENAI_COMPAT_BASE_URL",
+                                                 "KEENABLE_API_KEY", "NTFY_TOPIC")}
+    for k, present in keys.items():
+        line(present, f"{k} set", "optional")
+    mode = "anthropic" if keys["ANTHROPIC_API_KEY"] else ("openai" if keys["GROQ_API_KEY"] or
+                                                          keys["OPENAI_COMPAT_BASE_URL"] else "rules")
+    print(f"\n  `countersign demo` will run with --model {mode}"
+          + ("  (no key: rules-only, still the full night)" if mode == "rules" else ""))
+    return 0 if ok else 1
+
+
 def cmd_dashboard(a: argparse.Namespace) -> int:
     """Replay a recorded trace in the live dashboard: no agent, no keys, no network."""
     import asyncio
@@ -167,6 +209,9 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--open", action="store_true", help="open the dashboard in your browser")
     d.add_argument("--start-delay", type=float, default=0, help="seconds to wait before the first email (for recording)")
     d.set_defaults(fn=cmd_demo)
+
+    dr = sub.add_parser("doctor", help="check that this machine is ready for a first run (never prints a key)")
+    dr.set_defaults(fn=cmd_doctor)
 
     db = sub.add_parser("dashboard", help="replay a recorded trace in the live dashboard (no agent, no keys)")
     db.add_argument("trace")
