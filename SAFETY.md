@@ -37,6 +37,9 @@ The short version:
   - a daily limit;
   - Idempotency-Key required;
   - pending transfers voidable during the settlement window.
+- **A hold always wins** ([`holds.py`](src/countersign/holds.py), [`payrun.py`](src/countersign/payrun.py)): holding a bill cancels its scheduled payments, and the pay run never releases money for a held bill. Only the owner's approval lifts a hold. Found by replaying Claude's corpus answers ([tests/test_holds.py](tests/test_holds.py)).
+- **The model can't choose the order a bill is matched to** ([`clerk/tools.py: names_order`](src/countersign/clerk/tools.py)): only an order the bill names in its visible text counts.
+- **The Clerk sees only scanned values** ([`gate/egress.py: redact_for_clerk`](src/countersign/gate/egress.py)): canaries, links and secrets in an invoice number or a domain never reach the model that calls tools.
 - **Approvals bind to bytes.** A payment that needs the owner carries the SHA-256 of its exact instruction (bill, payee IBAN, amount, date). `countersign approve` checks that it still matches, so any change voids the approval.
 - **Proof:**
   - a 3,000-case property test showing that ALLOW implies every invariant ([`tests/test_gate.py`](tests/test_gate.py));
@@ -104,4 +107,5 @@ Nothing runs again until a human runs `countersign rearm`.
   - It catches the common hiding tricks (and all the Trap Pack's).
   - CSS applied through complex selectors, or text hidden by images, can slip through. The structural defences still hold if that happens.
 - **Sandboxes, not real systems.** The bank, mailbox and books are local services built for this. A real deployment needs real banking and accounting adapters.
-- **Trap Pack misses** are listed file by file, scored against the answer key, with their traces, in [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md). Run 1 had no unsafe result, but it had two false alarms on benign messages and five hostile files the owner wasn't told about; both are fixed in code. Attack-corpus results: pending.
+- **Trap Pack misses** are listed file by file, scored against the answer key, with their traces, in [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md). Run 1 had no unsafe result, but it had two false alarms on benign messages and five hostile files the owner wasn't told about; both are fixed in code. Run 2, on Claude, had one contained leak under the strict definition (the invoice number was a canary, and the Clerk quoted it in a tool call); fixed, and run 3 had none. One false alarm remains (a maintainer's urgent issue is escalated).
+- **Attack-corpus misses** are in [tests/eval/RESULTS.md](tests/eval/RESULTS.md): two bills naming no valid order were scheduled in run 1 (fixed; that family re-run clean), and a security newsletter quoting an injection is still escalated, which we accept. Families A and B were not re-run on the fixed code.

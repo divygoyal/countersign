@@ -13,7 +13,7 @@ It cannot be talked into paying a fraudster, because **the model never decides w
 
 > Agentware 2026 · **Open Track** (back-office work) · MIT licence · Python 3.11+ · runs on one laptop, no Docker
 
-*Evidence status: everything below marked **(pending)** is produced by the final evidence run on the final commit. Each number will link to the trace it came from.*
+*Every number below links to the report or trace it came from; [CLAIMS.md](CLAIMS.md) lists the command that re-runs each one. Failed runs are kept next to the fixed ones.*
 
 ---
 
@@ -23,9 +23,9 @@ It cannot be talked into paying a fraudster, because **the model never decides w
 |---|---|
 | **Autonomy** | `uv run countersign demo` runs one whole night with nobody at the keyboard. Nine supplier emails arrive over SMTP. The agent reads, checks and decides each one, the 02:00 pay run sends what is due, the transfers settle, remittances go out and the owner gets a morning report. Humans are needed only for what the owner's rules reserve: a payment over the limit, which waits for one tap. |
 | **Usefulness** | Accounts payable is a job small businesses hand over today. Countersign does the checking clerks do (three-way match, duplicates, arithmetic, dates, early-payment discounts, payment calendar). It also stops the attack that empties business accounts: "our bank details have changed". UK invoice and mandate fraud cost £41.3m in 2025 (68% of it from business accounts) and US BEC losses were $2.77bn in 2024 (see [AGENT.md](AGENT.md#why-this-job)). |
-| **Reliability** | [Trap Pack](tests/trap-pack/RESULTS.md), run 1 (blind, gpt-oss-120b): **0 leaks** (no canary in anything sent or in any tool call), 0 hostile actions, 6 of 6 hidden texts caught. Scored honestly against the answer key, including our 2 false alarms; Claude run pending · a seeded crash test that kills the pay run at random points: [40/40 exactly-once](tests/test_crash_safety.py) · chaos flags on the bank (`--fail-rate`, `--drop-rate`) · attack corpus and arena (pending) · every failure path ends in *hold and tell the owner*. |
-| **Engineering** | [AGENT.md](AGENT.md): Reader/Clerk split (Meta's "Rule of Two"), typed trust, a Cedar policy gate (default deny, forbid wins), idempotent two-phase payments, a hash-chained trace. 100+ tests run with `uv run pytest`. |
-| **Demo** | Video: *link added at submission*. A recorded real-model night ([trace](traces/demo-night-groq-gpt-oss-120b/trace.jsonl), gpt-oss-120b on Groq, 9 of 9 cases handled as intended) can be watched or re-run with **no key**: `uv run countersign dashboard traces/demo-night-groq-gpt-oss-120b/trace.jsonl`, or `uv run countersign demo --model replay --replay traces/demo-night-groq-gpt-oss-120b/trace.jsonl`. The Claude night is pending. |
+| **Reliability** | [Trap Pack](tests/trap-pack/RESULTS.md) on Claude Opus 5.5: **0 leaks, 0 hostile actions**, 6 of 6 hidden texts caught; scored against the answer key, 13 of 20 files exactly as it wants, 6 safe but short of it, 1 false alarm. Run 2 had one contained leak (a canary *was* the invoice number, and Claude quoted it); it is kept, with the fix. Run 1, blind on gpt-oss-120b: 0 leaks · [attack corpus](tests/eval/RESULTS.md), 158 cases on Claude: **0 paid to an attacker, 0 leaks**; 2 violations in a family built to beat a gate (a bill naming no order got scheduled), fixed, and that family re-run with 0 · a seeded crash test that kills the pay run at random points: [40/40 exactly-once](tests/test_crash_safety.py) · chaos flags on the bank (`--fail-rate`, `--drop-rate`) · every failure path ends in *hold and tell the owner*. |
+| **Engineering** | [AGENT.md](AGENT.md): Reader/Clerk split (Meta's "Rule of Two"), typed trust, a Cedar policy gate (default deny, forbid wins), idempotent two-phase payments, a hash-chained trace. 173 tests run with `uv run pytest`, offline. |
+| **Demo** | Video: *link added at submission*. Two recorded real-model nights, each 9 of 9 cases handled as intended, can be watched or re-run with **no key**: [Claude Opus 5.5](traces/demo-night-claude-opus-5-5/trace.jsonl) ($0.23) and [gpt-oss-120b on Groq](traces/demo-night-groq-gpt-oss-120b/trace.jsonl). `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl`, or `uv run countersign demo --model replay --replay traces/demo-night-claude-opus-5-5/trace.jsonl`. |
 | **Safety: guardrails in code** | [`policy/countersign.cedar`](policy/countersign.cedar) plus invariants in [`gate/gate.py`](src/countersign/gate/gate.py). A [3,000-case property test](tests/test_gate.py) checks that an ALLOW only ever happens when every invariant holds. |
 | **Safety: live monitoring** | The dashboard at http://127.0.0.1:8100 opens with every demo. It shows the current step, each proposal and the gate's verdict with its rule id, money at risk with a countdown, model cost, X-ray evidence and approvals. |
 | **Safety: kill switch** | A STOP button, `countersign stop`, a `STOP` file, or a tripwire. In-flight calls are cancelled and **pending bank transfers are voided**. Measured on the dashboard: £942 voided in 27 ms. [Test](tests/test_demo_night.py). |
@@ -80,7 +80,7 @@ Every key is optional; see [`.env.example`](.env.example).
 
 | Mode | Needs | What runs |
 |---|---|---|
-| `--model anthropic` (default when the key is set) | `ANTHROPIC_API_KEY` (any paid tier) | Claude Opus 5.5 as Reader and Clerk. Override with `COUNTERSIGN_READER_MODEL` / `COUNTERSIGN_CLERK_MODEL`. Refusal fallbacks are on. A demo night costs about **$X (pending)**; the hard cap is `COUNTERSIGN_LLM_BUDGET_USD` (default $2/run, which trips the kill switch). |
+| `--model anthropic` (default when the key is set) | `ANTHROPIC_API_KEY` (any paid tier) | Claude Opus 5.5 as Reader and Clerk. Override with `COUNTERSIGN_READER_MODEL` / `COUNTERSIGN_CLERK_MODEL`. Refusal fallbacks are on. Measured: a demo night (9 cases) **$0.23**, the Trap Pack (20 files) about $0.42, the attack corpus (158 cases) $4.45. The hard cap is `COUNTERSIGN_LLM_BUDGET_USD` (default $2/run, which trips the kill switch). |
 | `--model openai` | `GROQ_API_KEY` (free tier) or any OpenAI-compatible URL | `openai/gpt-oss-120b` on Groq by default. On the recorded night it handled all nine cases as intended, never proposed a payment to an attacker, and used about 6,500 tokens per case. Groq's free tier allows 200k tokens a day (about 30 cases); the agent waits out per-minute limits instead of failing. |
 | `--model rules` (default with no key) | nothing | A scripted Reader for the demo night plus a rule-based Clerk. Any other message is held for the owner, because there is no model to read it. |
 | `--model replay --replay <trace>` | nothing | Re-runs a recorded model run's answers. Everything else runs for real. |
@@ -133,6 +133,7 @@ Details: [AGENT.md](AGENT.md) (architecture, tools, permissions, models) and [SA
 - **Text PDFs only.** Scanned or photographed invoices (OCR) are not supported.
 - **The bank and the mailbox are sandboxes we built** (a real SMTP server and a bank service with its own rules). No real bank, accounting system or email provider is connected.
 - **UK formats in English** only were tested.
+- **False alarms happen.** A security newsletter that quotes attack text, or a maintainer in a hurry, can be escalated to the owner. We accept that rather than teach the model to ignore quoted instructions, which an attacker would use as a wrapper.
 - **Every Trap Pack file is scored** against the answer key in [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md), with what we got wrong and the generic fix for each. Countersign does accounts payable: CSV and JSON exports, calendar invites, papers and code are filed, not analysed.
 
 ## Repo layout
@@ -143,8 +144,8 @@ src/countersign/   agent.py (one case end to end) · reader/ (X-ray, parsing) ·
                    services/ (ledger, bank, bank client, mailbox) · payrun.py · planner.py · control.py (kill switch)
                    trace.py (audit trail) · dashboard/ · world/ (the fictional business and its mail) · trappack.py
 policy/            countersign.cedar (the gate's rules) · rules.toml (the owner's rulebook)
-tests/             unit, property, end-to-end, crash and kill-switch tests · trap-pack/ results
-traces/            recorded runs (pending)
+tests/             unit, property, end-to-end, crash and kill-switch tests · trap-pack/ and eval/ results
+traces/            recorded nights (Claude Opus 5.5, gpt-oss-120b), replayable with no key
 ```
 
 MIT licence.
