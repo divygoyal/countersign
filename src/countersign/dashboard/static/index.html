@@ -80,6 +80,11 @@ footer .code{color:var(--ink)}
 #raw{display:none;max-height:340px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;
   padding:8px 10px;margin-top:8px;font:11.5px/1.5 var(--mono)} #raw.on{display:block}
 button.link{background:none;border:0;color:var(--info);cursor:pointer;padding:0;font:inherit;text-decoration:underline}
+.lanes{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px}
+.lane{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:4px 11px;
+  font:600 12px system-ui,sans-serif;cursor:pointer}
+.lane b{color:var(--ink);margin-left:4px} .lane.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.lane.on b{color:var(--bg)}
 @media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))} main{grid-template-columns:1fr}}
 </style>
 </head>
@@ -104,6 +109,7 @@ button.link{background:none;border:0;color:var(--info);cursor:pointer;padding:0;
     <h2>Now</h2>
     <div class="now" id="now">Waiting for the first email…</div>
     <h2>Cases tonight</h2>
+    <div class="lanes" id="lanes"></div>
     <div id="cases"><div class="empty">No mail yet.</div></div>
   </section>
   <section class="side">
@@ -130,6 +136,14 @@ const OUT = {payment_scheduled:["scheduled","ok"], paid:["paid","ok"], awaiting_
   held:["held","bad"], blocked:["blocked","bad"], escalated:["escalated","bad"], duplicate:["duplicate","info"],
   correction_requested:["correction asked","info"], filed:["filed","info"], working:["working…",""]};
 const FRAUD = new Set(["sender","bank_details","hidden_content","reply_to"]);
+const LANES = [
+  {key:"needs", label:"Needs you", out:["awaiting_owner","escalated"]},
+  {key:"stopped", label:"Held & stopped", out:["held","blocked","duplicate"]},
+  {key:"paid", label:"Paid & scheduled", out:["payment_scheduled","paid"]},
+  {key:"supplier", label:"Waiting on supplier", out:["correction_requested"]},
+  {key:"filed", label:"Filed", out:["filed"]},
+  {key:"working", label:"Working", out:["working"]}];
+S.lane = "all";
 
 function caseOf(id){ return S.cases.get(id); }
 function step(c, cls, html){ if (c) c.steps.push({cls, html}); }
@@ -239,7 +253,12 @@ function render(){
       `${S.killed.ms != null ? " · done in " + S.killed.ms + " ms" : ""} · nothing runs until a human re-arms it</small>`;
     $("stop").disabled = true; $("stop").textContent = "STOPPED";
   }
-  $("cases").innerHTML = cases.length ? cases.slice().reverse().map(c => {
+  const laneOf = c => LANES.find(l => l.out.includes(c.outcome))?.key || "working";
+  $("lanes").innerHTML = cases.length ? [{key:"all", label:"All", n:cases.length}, ...LANES.map(l => ({...l,
+      n:cases.filter(c => laneOf(c) === l.key).length}))].filter(l => l.key === "all" || l.n)
+    .map(l => `<button class="lane ${S.lane === l.key ? "on" : ""}" data-lane="${l.key}">${esc(l.label)}<b>${l.n}</b></button>`).join("") : "";
+  const shown = S.lane === "all" ? cases : cases.filter(c => laneOf(c) === S.lane);
+  $("cases").innerHTML = shown.length ? shown.slice().reverse().map(c => {
     const [lab, cls] = OUT[c.outcome] || [c.outcome, ""];
     const hid = c.hidden?.length ? `<details class="hidden"><summary>What a human sees vs what was hidden (${c.hidden.length})</summary>` +
       c.hidden.map(h => `<div><b>${esc(h.kind)}</b> in ${esc(h.where)}<blockquote>${esc(h.text)}</blockquote></div>`).join("") + "</details>" : "";
@@ -278,6 +297,8 @@ setInterval(schedule, 1000);
 $("stop").onclick = async () => { $("stop").disabled = true; await fetch("/api/stop", {method:"POST"}); };
 $("rawbtn").onclick = () => $("raw").classList.toggle("on");
 document.addEventListener("click", async ev => {
+  const lane = ev.target.closest("button[data-lane]");
+  if (lane) { S.lane = lane.dataset.lane; schedule(); return; }
   const b = ev.target.closest("button[data-pid]"); if (!b) return;
   const pid = b.dataset.pid, code = $("code-" + pid).value.trim();
   const r = await fetch("/api/approve", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({payment_id:pid, code})});

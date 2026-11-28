@@ -7,10 +7,28 @@ file; it has its own provider on the official Anthropic SDK.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 
 import openai
+
+RATE_LIMIT_WAITS = 20  # free tiers count tokens per minute; wait it out instead of failing the case
+
+
+async def _patient(call):
+    """Retry 429s using the server's own retry-after; any other error goes straight back to the caller."""
+    for attempt in range(RATE_LIMIT_WAITS):
+        try:
+            return await call()
+        except openai.RateLimitError as e:
+            wait = 8.0
+            try:
+                wait = float(e.response.headers.get("retry-after", wait))
+            except (TypeError, ValueError, AttributeError):
+                pass
+            await asyncio.sleep(min(max(wait, 1.0), 60.0) + 0.5)
+    return await call()
 
 from .base import ReadResult, ToolCall, ToolResult, Turn, Usage
 
@@ -39,13 +57,13 @@ class OpenAICompatProvider:
 
     async def read(self, system: str, user: str, schema: dict, *, case_key: str) -> ReadResult:
         try:
-            resp = await self.client.chat.completions.create(
+            resp = await _patient(lambda: self.client.chat.completions.create(
                 model=self.reader_model,
                 messages=[{"role": "system", "content": system + "\n\nReply with one JSON object matching this "
                            "JSON Schema, and nothing else:\n" + json.dumps(schema)},
                           {"role": "user", "content": user}],
                 response_format={"type": "json_object"},
-            )
+            ))
         except (openai.APIStatusError, openai.APIConnectionError) as e:
             return ReadResult(None, self.reader_model, stop_reason="error", error=f"{type(e).__name__}: {e}")
         msg = resp.choices[0].message
@@ -66,8 +84,8 @@ class _OpenAIClerk:
 
     async def _call(self) -> Turn:
         try:
-            resp = await self.p.client.chat.completions.create(
-                model=self.p.clerk_model, messages=self.messages, tools=self.tools, tool_choice="auto")
+            resp = await _patient(lambda: self.p.client.chat.completions.create(
+                model=self.p.clerk_model, messages=self.messages, tools=self.tools, tool_choice="auto"))
         except (openai.APIStatusError, openai.APIConnectionError) as e:
             return Turn([], "", "error", self.p.clerk_model, error=f"{type(e).__name__}: {e}")
         choice = resp.choices[0]
