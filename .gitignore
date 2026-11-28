@@ -1,0 +1,21 @@
+# secrets: never committed
+.env
+.env.*
+!.env.example
+
+# runtime state (each run writes here; curated example runs are copied to traces/)
+.countersign/
+
+# python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.hypothesis/
+dist/
+build/
+*.egg-info/
+
+# editors
+.idea/
+.vscode/
