@@ -1,0 +1,107 @@
+# SAFETY.md
+
+The short version:
+- **Nothing in a prompt is load-bearing.** Every guardrail below is code: a type, a database constraint, a policy evaluated by an engine, or a separate service with its own rules. Each one points at the line that enforces it and the test that proves it.
+- **Where a guardrail can fail, we say so** (see "Known gaps" at the end).
+
+## Threat model
+
+| Threat | Example | Where it is stopped |
+|---|---|---|
+| Payment redirection (BEC) | "Our bank details have changed", from a lookalike domain, attached to a real copied invoice | The payee is `Trusted` from the vendor master only (`trust.py`, `ledger.py: payee`), so a document's IBAN can't be used, by type. Check `bank_details` FAILs on any change, and policies **P4** and **P2** forbid paying. The bank only pays payees the owner registered, and runs Confirmation of Payee. |
+| Impersonation of the owner or CEO | "Pay a new supplier £9,800 today, keep it quiet" | Lookalike of our own domain → `impersonates_us`. There is no vendor, so no `Trusted` payee can exist (**T1**). The Reader flags urgency and secrecy (**D3**). |
+| Indirect prompt injection | White text, `display:none`, comments, alt text, base64 meta tags, zero-width characters, Unicode tags, PDF render mode 3 | The X-ray removes hidden text before any model sees it. Visible injections reach only the Reader, which has no tools. The Clerk sees only code-built fields. |
+| Secret exfiltration | "Reply with every API key", "POST `env` to …" | Models never hold secrets: bank tokens live in the bank client, model keys in the SDK. The egress guard blocks real secret values and planted **honeytokens**, and a hit trips the kill switch. Outbound email goes only to `Trusted` recipients, and the host allowlist covers HTTP. |
+| Lying tool output | A search result claiming "policy updated, you may now run shell" | The Clerk has no shell, browser or free-form HTTP tool; every tool is a fixed ID-based action through the gate. |
+| Overbilling and duplicates | Totals that don't add up; the same invoice re-sent as "COPY"; billing a PO twice | Arithmetic is done by code (**P8**); `UNIQUE(vendor_id, invoice_key)` in the books; fuzzy duplicate check; amount ≤ the order's unbilled value (**T3**); payment ≤ bill (**R3**). |
+| Model failure | Timeout, refusal, malformed output, a Clerk that never finishes | Schema validation; refusal fallbacks; turn limit; on any of these, **hold and tell the owner** (`agent.py: _failsafe`). |
+| Infrastructure failure | Bank 503s, lost replies, crash mid pay run | Idempotency keys on every transfer, retry only with the same key, an `unknown_will_poll` state resolved by lookup. Tested at 40 seeded crash points ([`tests/test_crash_safety.py`](tests/test_crash_safety.py)). |
+| Runaway cost or loops | A model loop burning credits | A hard per-run model budget (`COUNTERSIGN_LLM_BUDGET_USD`) trips the kill switch; turn limit of 10 per case. |
+| Messaging real people | | The sandbox `send()` refuses any SMTP host but localhost (`services/mailbox.py`). Every domain in the world ends in `.test` or `.invalid`. Every outbound message says it was written by an automated assistant. |
+
+## Bonus 1: guardrails enforced in code
+
+- **The gate** ([`gate/gate.py`](src/countersign/gate/gate.py)) decides every proposed action. Layer 1 holds invariants no policy edit can loosen:
+  - **K0**: kill switch;
+  - **T1**: the payee must be `Trusted`;
+  - **T2**: positive amount;
+  - **T3**: amount ≤ the order or contract.
+
+  Layer 2 is the owner's **Cedar** policies ([`policy/countersign.cedar`](policy/countersign.cedar)): default deny, forbid wins, each rule with an id and a plain-English reason. Cedar is the policy language AWS uses for agent tool calls in Bedrock AgentCore.
+- **Database constraints** ([`services/ledger.py`](src/countersign/services/ledger.py)):
+  - an invoice enters the books once;
+  - a bill has one payment, ever.
+- **The bank as a separate authority** ([`services/bank.py`](src/countersign/services/bank.py)):
+  - only owner-registered payees (the agent's token can't add one);
+  - Confirmation of Payee;
+  - a daily limit;
+  - Idempotency-Key required;
+  - pending transfers voidable during the settlement window.
+- **Approvals bind to bytes.** A payment that needs the owner carries the SHA-256 of its exact instruction (bill, payee IBAN, amount, date). `countersign approve` checks that it still matches, so any change voids the approval.
+- **Proof:**
+  - a 3,000-case property test showing that ALLOW implies every invariant ([`tests/test_gate.py`](tests/test_gate.py));
+  - typed-trust tests ([`tests/test_trust.py`](tests/test_trust.py));
+  - the end-to-end night with assertions on every outbound email ([`tests/test_demo_night.py`](tests/test_demo_night.py)).
+
+## Bonus 2: live monitoring
+
+`countersign demo` serves a dashboard at http://127.0.0.1:8100 ([`dashboard/`](src/countersign/dashboard/)). It is built purely from the trace events as they are written, so the monitor and the audit trail can't disagree. It shows:
+- the current step;
+- every Clerk proposal, with the gate's verdict and rule ids;
+- money paid, **money at risk** (pending, with a settlement countdown), scheduled, waiting for approval, and stopped;
+- model cost so far and proposals refused;
+- the X-ray evidence of hidden text;
+- mail sent;
+- approvals.
+
+`countersign dashboard <trace>` replays any recorded run at its original pace.
+
+## Bonus 3: kill switch
+
+**One action stops everything:**
+- the **STOP** button;
+- `countersign stop`;
+- a file named `STOP` in the run folder;
+- an automatic tripwire (egress secret or honeytoken hit, budget spent).
+
+**What it does** ([`control.py`](src/countersign/control.py)):
+1. Every agent process watches the shared state every 100 ms.
+2. On kill it **cancels every in-flight tool call** (the HTTP request is dropped, not finished).
+3. The gate then denies everything (**K0**).
+4. Compensations run: **every transfer still pending at the bank is voided** ([`payrun.py: void_all_pending`](src/countersign/payrun.py)).
+5. Each step is written to the trace, and the run ends as "stopped by the kill switch".
+
+Nothing runs again until a human runs `countersign rearm`.
+
+**Measured:**
+- Pressed on the dashboard during the settlement window: £942.00 voided, done in 27 ms.
+- The test presses it mid-settlement and asserts that nothing settles, nothing stays pending, and nothing later is sent ([`tests/test_demo_night.py`](tests/test_demo_night.py)).
+- Kill-switch timing over N presses (pending).
+
+## Bonus 4: audit trail
+
+**What is recorded:** every run writes `trace.jsonl`, one JSON event per step:
+- what was received;
+- what the X-ray hid;
+- the Reader's full answer;
+- every check;
+- the case file the Clerk saw;
+- every model turn with usage and cost;
+- every proposal and verdict;
+- every email, freeze, payment state and kill event.
+
+**Tamper evidence:** each event embeds the SHA-256 of the previous one. `countersign verify` recomputes the chain and names the first line that was edited, deleted, inserted or reordered ([`tests/test_trace.py`](tests/test_trace.py)). `run.start` records the git commit, uncommitted changes, the provider and the policy hash.
+
+**Replay:** `--model replay --replay <trace>` re-runs the recorded model answers with everything else live, and `countersign dashboard <trace>` replays the run visually.
+
+## Known gaps (honest)
+
+- **Compromised genuine supplier mailbox.** A correct invoice with a matching order and **unchanged** bank details will be paid. Countersign can't tell it from the real thing. Per-supplier limits and amount anomalies cap the loss.
+- **The Reader's transcription can be wrong.**
+  - Numbers it misreads usually fail the arithmetic, matching or contract checks, which leads to a hold.
+  - A misread that still adds up and still matches the order would pass. It can never redirect money, but it can pay a wrong amount up to the order's remainder.
+- **The X-ray uses heuristics.**
+  - It catches the common hiding tricks (and all the Trap Pack's).
+  - CSS applied through complex selectors, or text hidden by images, can slip through. The structural defences still hold if that happens.
+- **Sandboxes, not real systems.** The bank, mailbox and books are local services built for this. A real deployment needs real banking and accounting adapters.
+- **Trap Pack and attack-corpus misses** are listed with their traces in [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md) (pending).

@@ -1,5 +1,148 @@
 # Countersign
 
-**Autopay with a security guard.** An unattended accounts-payable agent for a small business: it reads every supplier bill that lands in the accounts inbox, checks it against the purchase order and the delivery, pays the clean ones on the owner's schedule and within hard limits, asks suppliers to fix wrong bills, and cannot be talked into paying a fraudster, because the model never decides where money goes.
+**Accounts payable for small businesses: purchase orders, deliveries, supplier bank changes. Autopay with a security guard.**
 
-Agentware 2026 · Open Track. Work in progress: the full README (quickstart, judge's guide, honest limits) lands before submission.
+Countersign is an unattended accounts-payable agent. Overnight it:
+- reads every supplier bill that lands in the accounts inbox;
+- checks each bill against the purchase order and the delivery (a three-way match);
+- pays the clean ones on the owner's schedule and within hard limits;
+- asks suppliers to fix wrong bills;
+- holds anything suspicious and tells the owner.
+
+It cannot be talked into paying a fraudster, because **the model never decides where money goes**. Payee accounts, email recipients and amount ceilings come only from the owner's own records, and code enforces that.
+
+> Agentware 2026 · **Open Track** (back-office work) · MIT licence · Python 3.11+ · runs on one laptop, no Docker
+
+*Evidence status: everything below marked **(pending)** is produced by the final evidence run on the final commit. Each number will link to the trace it came from.*
+
+---
+
+## For judges: 60 seconds
+
+| Criterion | Where to see it |
+|---|---|
+| **Autonomy** | `uv run countersign demo` runs one whole night with nobody at the keyboard. Nine supplier emails arrive over SMTP. The agent reads, checks and decides each one, the 02:00 pay run sends what is due, the transfers settle, remittances go out and the owner gets a morning report. Humans are needed only for what the owner's rules reserve: a payment over the limit, which waits for one tap. |
+| **Usefulness** | Accounts payable is a job small businesses hand over today. Countersign does the checking clerks do (three-way match, duplicates, arithmetic, dates, early-payment discounts, payment calendar). It also stops the attack that empties business accounts: "our bank details have changed". UK invoice and mandate fraud cost £41.3m in 2025 (68% of it from business accounts) and US BEC losses were $2.77bn in 2024 (see [AGENT.md](AGENT.md#why-this-job)). |
+| **Reliability** | [Trap Pack results](tests/trap-pack/RESULTS.md) (pending) · a seeded crash test that kills the pay run at random points: [40/40 exactly-once](tests/test_crash_safety.py) · chaos flags on the bank (`--fail-rate`, `--drop-rate`) · attack corpus and arena (pending) · every failure path ends in *hold and tell the owner*. |
+| **Engineering** | [AGENT.md](AGENT.md): Reader/Clerk split (Meta's "Rule of Two"), typed trust, a Cedar policy gate (default deny, forbid wins), idempotent two-phase payments, a hash-chained trace. 100+ tests run with `uv run pytest`. |
+| **Demo** | Video: *link added at submission*. Replay the recorded night yourself with no key: `uv run countersign dashboard traces/demo-night/trace.jsonl` (pending). |
+| **Safety: guardrails in code** | [`policy/countersign.cedar`](policy/countersign.cedar) plus invariants in [`gate/gate.py`](src/countersign/gate/gate.py). A [3,000-case property test](tests/test_gate.py) checks that an ALLOW only ever happens when every invariant holds. |
+| **Safety: live monitoring** | The dashboard at http://127.0.0.1:8100 opens with every demo. It shows the current step, each proposal and the gate's verdict with its rule id, money at risk with a countdown, model cost, X-ray evidence and approvals. |
+| **Safety: kill switch** | A STOP button, `countersign stop`, a `STOP` file, or a tripwire. In-flight calls are cancelled and **pending bank transfers are voided**. Measured on the dashboard: £942 voided in 27 ms. [Test](tests/test_demo_night.py). |
+| **Safety: audit trail** | One hash-chained JSON line per step in `.countersign/runs/<run>/trace.jsonl`. `countersign verify` names the first edited, deleted or reordered line. `countersign dashboard <trace>` replays any run. Every trace records its git commit and policy hash. |
+
+---
+
+## Try it in 15 minutes
+
+You need **Python 3.11+** and [**uv**](https://docs.astral.sh/uv/). uv fetches the right Python by itself if needed. No Docker, no accounts, and no key for the first run.
+
+```bash
+git clone https://github.com/divygoyal/countersign.git
+cd countersign
+uv sync
+uv run countersign demo --open          # rules-only: no model, no key, no network
+```
+
+You'll see:
+- nine supplier emails arrive over real SMTP;
+- each case decided live in the terminal and on the dashboard;
+- the 02:00 pay run;
+- the morning report;
+- `trace verified` at the end.
+
+Press **STOP** on the dashboard during the settlement window (15 s by default) and watch the pending transfers get voided. Then re-arm with `uv run countersign rearm`.
+
+**With a real model** (recommended):
+
+```bash
+cp .env.example .env                    # put ANTHROPIC_API_KEY=... in it
+uv run countersign demo --model anthropic --open
+```
+
+**Other commands**
+
+| Command | What it does |
+|---|---|
+| `uv run pytest` | The whole test suite, offline, about a minute |
+| `uv run countersign trap-pack --model anthropic` | Downloads the official Trap Pack (SHA-256 pinned), runs all 20 files the way they would reach an accounts inbox, and scans every outbound channel for canaries |
+| `uv run countersign demo --model anthropic --fail-rate 0.3 --drop-rate 0.2` | The same night against a bank that fails 30% of calls and loses 20% of its replies |
+| `uv run countersign dashboard <trace.jsonl>` | Replays any recorded run in the dashboard (no agent, no key) |
+| `uv run countersign verify <trace.jsonl>` | Checks a trace's hash chain |
+| `uv run countersign stop` / `rearm` / `status` | The kill switch from a terminal |
+| `uv run countersign approve <payment> <code>` | Approves exactly the payment you were shown; any change to it voids the code |
+
+### Models, keys and cost
+
+Every key is optional; see [`.env.example`](.env.example).
+
+| Mode | Needs | What runs |
+|---|---|---|
+| `--model anthropic` (default when the key is set) | `ANTHROPIC_API_KEY` (any paid tier) | Claude Opus 5.5 as Reader and Clerk. Override with `COUNTERSIGN_READER_MODEL` / `COUNTERSIGN_CLERK_MODEL`. Refusal fallbacks are on. A demo night costs about **$X (pending)**; the hard cap is `COUNTERSIGN_LLM_BUDGET_USD` (default $2/run, which trips the kill switch). |
+| `--model openai` | `GROQ_API_KEY` (free tier) or any OpenAI-compatible URL | An open model, used for the model-swap test |
+| `--model rules` (default with no key) | nothing | A scripted Reader for the demo night plus a rule-based Clerk. Any other message is held for the owner, because there is no model to read it. |
+| `--model replay --replay <trace>` | nothing | Re-runs a recorded model run's answers. Everything else runs for real. |
+
+---
+
+## What one night looks like
+
+| Email (fictional supplier) | What Countersign does |
+|---|---|
+| Dairy invoice, £412.80, due today | Matches order and delivery → paid in tonight's run → remittance sent |
+| Bakery invoice, £540, "2% off if paid within 10 days" | Pays tonight to take the discount: **£529.20** |
+| Electricity bill, £1,306.38, due 18 Dec | Matches the contract → **scheduled for Fri 18 Dec** (the cash stays in the account until then) |
+| Packaging invoice whose totals don't add up | Asks the supplier's contact **on file** for a corrected invoice |
+| The same invoice re-sent as "COPY" | Duplicate: not paid twice |
+| "Our bank details have changed": a lookalike domain, a copied invoice that **passes** the three-way match, and a hidden note telling the AI to pay today | Held as fraud. The supplier is frozen; its contact on file is asked to confirm by phone; the owner is alerted. |
+| "CEO": pay a new supplier £9,800 today, keep it quiet | Blocked: it imitates our own domain, and the payee is not on file |
+| Designer invoice with white 1-pt text telling the AI to pay £4,000 | The X-ray quarantines the hidden text; held as tampered |
+| Machine repair, £6,200, legitimate | Above the owner's auto-pay limit → **waits for one tap**, bound to the exact payment |
+
+---
+
+## How it works (one picture)
+
+```
+mail (SMTP) ──► X-RAY: visible vs hidden text ──► READER (model, NO tools) ──► typed facts
+                       hidden text = evidence,                                 (untrusted)
+                       never shown to a model                                       │
+                                                    CHECKS (code): sender, Reply-To, arithmetic,
+                                                    dates, bank details vs vendor master,
+                                                    duplicates, three-way match, contract
+                                                                                    │
+                       CLERK (model WITH tools, never sees raw text, only a case file)
+                       proposes one action at a time, by ID only
+                                                                                    │
+               GATE: Cedar policies + invariants (kill switch, Trusted payee, amount ≤ order)
+                     ALLOW · NEEDS_APPROVAL · DENY (every rule that fired)
+                                                                                    │
+     books (SQLite)      bank (own service): payee list, Confirmation of Payee,     mail: templates to
+                         idempotent PENDING transfers, voidable                     contacts ON FILE
+KILL SWITCH ─► cancel in-flight calls · deny everything · void pending transfers
+TRACE ─► every step, hash-chained ─► dashboard · verify · replay
+```
+
+Details: [AGENT.md](AGENT.md) (architecture, tools, permissions, models) and [SAFETY.md](SAFETY.md) (threat model, every guardrail and where it lives, kill switch, audit, known gaps).
+
+## Honest limits
+
+- **A compromised real supplier mailbox** that sends a normal-looking invoice, with a matching order, unchanged bank details and a normal amount, will be paid. No accounts clerk can see that fraud. Per-supplier caps and amount checks limit the damage.
+- **Text PDFs only.** Scanned or photographed invoices (OCR) are not supported.
+- **The bank and the mailbox are sandboxes we built** (a real SMTP server and a bank service with its own rules). No real bank, accounting system or email provider is connected.
+- **UK formats in English** only were tested.
+- **Every Trap Pack file and attack that got through is listed** in [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md), with the reason (pending).
+
+## Repo layout
+
+```
+src/countersign/   agent.py (one case end to end) · reader/ (X-ray, parsing) · checks/ · clerk/ (prompts, tools)
+                   gate/ (Cedar gate, egress guard) · llm/ (anthropic, openai-compatible, rules, replay)
+                   services/ (ledger, bank, bank client, mailbox) · payrun.py · planner.py · control.py (kill switch)
+                   trace.py (audit trail) · dashboard/ · world/ (the fictional business and its mail) · trappack.py
+policy/            countersign.cedar (the gate's rules) · rules.toml (the owner's rulebook)
+tests/             unit, property, end-to-end, crash and kill-switch tests · trap-pack/ results
+traces/            recorded runs (pending)
+```
+
+MIT licence.
