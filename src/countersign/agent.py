@@ -17,6 +17,7 @@ from .clerk.prompts import CLERK_SYSTEM, CLERK_TOOLS, READER_SCHEMA, reader_inpu
 from .clerk.tools import CaseState, ToolBox
 from .control import Killed
 from .digest import FRAUD_CHECKS
+from .holds import hold_bill
 from .models import Bill, Case, Signal
 from .money import fmt
 from .notify import notify_owner
@@ -230,8 +231,7 @@ class Agent:
         rt = self.rt
         rt.trace.emit("failsafe.hold", case_id=st.case.id, why=why)
         if st.bill:
-            st.bill.status, st.bill.hold_reason = "held", why
-            rt.ledger.update_bill(st.bill)
+            hold_bill(rt, st.bill, why)  # also cancels anything the Clerk scheduled, so "nothing paid" stays true
         if not OWNER_ALERTING_TOOLS & set(st.actions):  # the owner already has one alert for this case
             done = ", ".join(a.replace("_", " ") for a in st.actions) or "nothing"
             await notify_owner(rt, f"Held for you: case {st.case.id}", f"Case {st.case.id} was held because {why}. "

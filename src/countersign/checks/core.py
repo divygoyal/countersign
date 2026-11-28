@@ -22,6 +22,7 @@ from ..reader.parse import ParsedMessage
 from ..services.ledger import Ledger, invoice_digits
 
 PASS, FAIL, WARN, SKIP = CheckStatus.PASS, CheckStatus.FAIL, CheckStatus.WARN, CheckStatus.SKIP
+VAT_ROUNDING_PENCE = 1  # a contract's gross price, split into net + 20% VAT and added back, can move by 1p
 
 # ------------------------------------------------------------------ sender identity
 
@@ -395,7 +396,8 @@ def _match(r: CheckReport, inv: InvoiceFacts, vendor: Vendor, ledger: Ledger) ->
     contracts = ledger.contracts_for(vendor.id)
     if contracts and amount is not None:
         c = contracts[0]
-        ok = c.expected_min_pence <= amount <= c.expected_max_pence
+        # VAT rounding: a gross price split into net + VAT and added back can land a penny either side
+        ok = c.expected_min_pence - VAT_ROUNDING_PENCE <= amount <= c.expected_max_pence + VAT_ROUNDING_PENCE
         r.contract_id, r.contract_match = c.id, ok
         r.add("contract_match", PASS if ok else FAIL,
               f"{amount / 100:,.2f} vs expected {c.expected_min_pence / 100:,.2f}-{c.expected_max_pence / 100:,.2f} "

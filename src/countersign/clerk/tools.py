@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 
 from ..checks.core import CheckReport
+from ..holds import hold_bill
 from ..models import Bill, Case, MessageFacts, Payment, Signal
 from ..money import fmt
 from ..notify import notify_owner, send_mail
@@ -32,6 +34,21 @@ ISSUE_TEXT = {
     "missing_purchase_order": "we can't find the purchase order this invoice relates to",
     "amount_above_order": "the amount is higher than what we ordered or received",
 }
+
+_ORDER_WORD = re.compile(r"(?i)(?:\bp\.?\s?o(?![a-z])\.?|purchase\s+order|\border\b)")
+
+
+def names_order(parsed: ParsedMessage, po_id: str) -> bool:
+    """Does the bill itself name this purchase order, in text a person can see?
+    "PO-1103", "PO1103", "P.O. #1103", "Purchase order no. 1103", "Your order 1103" all count.
+    Hidden text never does: the X-ray has already removed it from these fields."""
+    digits = po_id.rsplit("-", 1)[-1]
+    text = "\n".join([parsed.subject or "", parsed.body_visible or ""] +
+                     [a.visible_text or "" for a in parsed.attachments])
+    for m in re.finditer(rf"(?<!\d){re.escape(digits)}(?!\d)", text):
+        if _ORDER_WORD.search(text[max(0, m.start() - 30):m.start()]):
+            return True
+    return False
 
 
 @dataclass
@@ -173,8 +190,7 @@ class ToolBox:
                                "Please send a corrected invoice. Nothing has been paid against this one.",
                                "correction_request", st.case.id)
         if st.bill:
-            st.bill.status, st.bill.hold_reason = "held", "correction requested: " + ", ".join(issues)
-            rt.ledger.update_bill(st.bill)
+            hold_bill(rt, st.bill, "correction requested: " + ", ".join(issues))
         return {"sent": sent, "to": "the supplier's contact on file", "issues": issues}
 
     async def t_start_bank_change_verification(self, args: dict, st: CaseState) -> dict:
@@ -206,11 +222,9 @@ class ToolBox:
     async def t_hold_case(self, args: dict, st: CaseState) -> dict:
         verdict = self.rt.gate.decide("hold", {"killed": self.rt.control.killed})
         self.rt.trace.emit("gate.verdict", action="hold", case_id=st.case.id, **verdict.to_json())
-        if st.bill:
-            st.bill.status, st.bill.hold_reason = "held", args.get("reason", "held")
-            self.rt.ledger.update_bill(st.bill)
+        cancelled = hold_bill(self.rt, st.bill, args.get("reason", "held")) if st.bill else []
         st.case.disposition = f"held: {args.get('reason')}"
-        return {"held": True, "reason": args.get("reason")}
+        return {"held": True, "reason": args.get("reason"), **({"payments_cancelled": cancelled} if cancelled else {})}
 
     async def t_escalate_to_owner(self, args: dict, st: CaseState) -> dict:
         reason = args.get("reason", "needs_owner_decision")
@@ -246,6 +260,11 @@ class ToolBox:
         po = self.rt.ledger.purchase_order(args.get("po_id", ""))
         if not po or po.vendor_id != st.report.vendor_id or not st.facts or not st.facts.invoice:
             return {"matched": False, "why": "no such purchase order for this supplier"}
+        if not names_order(st.parsed, po.id):
+            # The model may point at an order the reading missed; it may not choose one the bill doesn't name.
+            # (Attack corpus, Claude: a bill with no PO, or another supplier's, was matched to an open PO and paid.)
+            return {"matched": False, "why": f"the bill doesn't name {po.id} in its visible text, and a bill is "
+                    "matched only to an order it names itself: ask the supplier to re-issue it (request_correction)"}
         vendor = self.rt.ledger.vendor(st.report.vendor_id)
         inv = st.facts.invoice.model_copy(update={"po_reference": po.id})
         st.report.checks = [c for c in st.report.checks if c.name not in ("three_way_match", "contract_match")]

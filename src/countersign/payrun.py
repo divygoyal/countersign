@@ -40,6 +40,10 @@ class PayRun:
         out = []
         for p in due:
             rt.control.check()
+            bill = rt.ledger.bill(p.bill_id)
+            if bill and bill.status == "held":  # backstop: whatever put it on hold, a held bill's money doesn't leave
+                out.append(await self._fail(p, f"its bill is on hold ({bill.hold_reason})"))
+                continue
             out.append(await self._release(p))
         return out
 
@@ -238,5 +242,9 @@ def approve(rt: Runtime, payment_id: str, code: str, by: str) -> Payment:
         raise ValueError("the payment changed since it was shown to you, or the code is wrong; nothing approved")
     p.status, p.approved_by = "planned", by
     rt.ledger.update_payment(p)
+    bill = rt.ledger.bill(p.bill_id)
+    if bill and bill.status == "held":  # the owner IS who the hold was waiting for: approval lifts it
+        bill.status, bill.hold_reason = "scheduled", None
+        rt.ledger.update_bill(bill)
     rt.trace.emit("payment.approved", payment_id=p.id, by=by, approval_hash=current)
     return p
