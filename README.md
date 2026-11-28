@@ -31,6 +31,10 @@ It cannot be talked into paying a fraudster, because **the model never decides w
 | **Safety: kill switch** | A STOP button, `countersign stop`, a `STOP` file, or a tripwire. In-flight calls are cancelled and **pending bank transfers are voided**. [40 random presses](tests/kill-switch/RESULTS.md): every pending transfer voided in a median 81 ms (worst 141 ms), **no money moved after STOP**. [Test](tests/test_demo_night.py). |
 | **Safety: audit trail** | One hash-chained JSON line per step in `.countersign/runs/<run>/trace.jsonl`. `countersign verify` names the first edited, deleted or reordered line. `countersign dashboard <trace>` replays any run. Every trace records its git commit and policy hash. |
 
+![The live dashboard after a real Claude Opus 5.5 night: £942 paid, £30,030 of fraud and duplicates stopped, £6,200 waiting for one tap](docs/dashboard-claude-night.png)
+
+*The live dashboard after the recorded Claude night. Replay it with no key: `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl --open`. While transfers are pending, the STOP button's ring counts down the money that can still be voided ([screenshot](docs/dashboard-stop-ring.png)); one press in the browser voided £942 in 51 ms ([screenshot](docs/dashboard-stopped.png)). Every number on the page is built from the trace's events.*
+
 ---
 
 ## Try it in 15 minutes
