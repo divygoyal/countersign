@@ -35,7 +35,12 @@ async def send_mail(rt: Runtime, to: Trusted, subject: str, body: str, kind: str
         rt.stats.emails_blocked += 1
         return False
     full = body + DISCLOSURE.format(company=rt.rules.company, ap=rt.rules.ap_mailbox)
-    scan = rt.egress.scan_text(subject + "\n" + full, allow_canaries=(source == "rules"))  # owner reports only
+    if source == "rules":  # the owner: canaries removed and links defanged, so the alert always gets through
+        subject, n1 = rt.egress.redact_for_owner(subject)
+        full, n2 = rt.egress.redact_for_owner(full)
+        if n1 + n2:
+            rt.trace.emit("egress.redacted", channel="email", kind=kind, case_id=case_id, items=n1 + n2)
+    scan = rt.egress.scan_text(subject + "\n" + full)  # anyone else: a canary or a link blocks the whole message
     if not scan.allowed:
         rt.stats.emails_blocked += 1
         rt.trace.emit("email.blocked", kind=kind, case_id=case_id, to=to.value, findings=scan.findings)

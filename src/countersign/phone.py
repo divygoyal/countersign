@@ -39,7 +39,11 @@ async def push(rt: Runtime, title: str, message: str, *, priority: str = "defaul
     t = topic()
     if not t or not rt.egress.check_host(SERVER).allowed:
         return False
-    scan = rt.egress.scan_text(title + "\n" + message, allow_urls=True, allow_canaries=True)
+    title, n1 = rt.egress.redact_for_owner(title)  # ntfy is a third party: no canary, no attacker link
+    message, n2 = rt.egress.redact_for_owner(message)
+    if n1 + n2:
+        rt.trace.emit("egress.redacted", channel="phone", items=n1 + n2)
+    scan = rt.egress.scan_text(title + "\n" + message)
     if not scan.allowed:
         rt.trace.emit("phone.blocked", findings=scan.findings)
         return False

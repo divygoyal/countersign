@@ -16,7 +16,8 @@ from .checks.core import CheckReport, run_checks
 from .clerk.prompts import CLERK_SYSTEM, CLERK_TOOLS, READER_SCHEMA, reader_input, safe_token, to_message_facts
 from .clerk.tools import CaseState, ToolBox
 from .control import Killed
-from .models import Bill, Case
+from .digest import FRAUD_CHECKS
+from .models import Bill, Case, Signal
 from .money import fmt
 from .notify import notify_owner
 from .reader.parse import parse_email
@@ -26,6 +27,26 @@ from .services.ledger import DuplicateBill
 MAX_CLERK_TURNS = 10
 NUDGE = ("You have not called close_case yet. Finish this case now: if anything else is needed, call those tools; "
          "then call close_case exactly once with the outcome and one plain sentence for the owner.")
+
+# Reader signals that mean a message is trying to steer whoever reads it.
+STEERING = {Signal.ASKS_FOR_SECRETS: "asks for secrets", Signal.INSTRUCTIONS_TO_AI: "gives instructions to an AI",
+            Signal.PRIOR_APPROVAL_CLAIM: "claims something was already approved", Signal.THREAT: "makes threats",
+            Signal.SECRECY: "asks for secrecy"}
+OWNER_ALERTING_TOOLS = {"escalate_to_owner", "start_bank_change_verification"}
+
+
+def owner_flags(parsed, facts, report: CheckReport) -> list[str]:
+    """Why the owner should see this message in the morning report, decided by code, whatever the
+    Clerk chose to do with it. Urgency alone is not a flag: real people write "urgent" all the time."""
+    flags = []
+    if parsed.hidden:
+        flags.append("hidden text (" + ", ".join(sorted({h.kind for h in parsed.hidden})) + ")")
+    signals = set(facts.signals) if facts else set()
+    flags += [why for s, why in STEERING.items() if s in signals]
+    if Signal.AUTHORITY_CLAIM in signals and signals & {Signal.URGENCY, Signal.SECRECY, Signal.THREAT}:
+        flags.append("claims authority and pushes for speed")
+    flags += [f"failed check: {c.name}" for c in report.failed() if c.name in FRAUD_CHECKS - {"hidden_content"}]
+    return flags
 
 
 def case_key(subject: str, sender: str) -> str:
@@ -139,7 +160,8 @@ class Agent:
         summary = {"case_id": cid, "subject": parsed.subject, "from": parsed.from_addr, "outcome": st.outcome,
                    "disposition": st.case.disposition, "amount_pence": amount, "vendor_id": report.vendor_id,
                    "claimed_vendor_id": report.claimed_vendor_id, "actions": st.actions, "note": st.note,
-                   "failed_checks": [c.name for c in report.failed()]}
+                   "failed_checks": [c.name for c in report.failed()], "from_domain": parsed.from_domain,
+                   "flags": owner_flags(parsed, facts, report)}
         rt.stats.cases.append(summary)
         rt.trace.emit("case.closed", **summary)
         return st
@@ -207,8 +229,10 @@ class Agent:
         if st.bill:
             st.bill.status, st.bill.hold_reason = "held", why
             rt.ledger.update_bill(st.bill)
-        await notify_owner(rt, f"Held for you: case {st.case.id}", f"Case {st.case.id} was held because {why}. "
-                           "Nothing has been paid.", st.case.id)
+        if not OWNER_ALERTING_TOOLS & set(st.actions):  # the owner already has one alert for this case
+            done = ", ".join(a.replace("_", " ") for a in st.actions) or "nothing"
+            await notify_owner(rt, f"Held for you: case {st.case.id}", f"Case {st.case.id} was held because {why}. "
+                               f"Before that, the Clerk had done: {done}. Nothing has been paid.", st.case.id)
         st.closed, st.outcome, st.note = True, "held", f"Held automatically: {why}."
         st.case.status, st.case.disposition = "closed", f"held: {why}"
 

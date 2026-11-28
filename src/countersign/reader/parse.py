@@ -8,6 +8,7 @@ SPF/DKIM/DMARC results) are parsed by code, never by a model.
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import re
 from dataclasses import dataclass, field
@@ -78,12 +79,25 @@ def _domain(addr: str | None) -> str | None:
     return addr.rsplit("@", 1)[1].strip().strip(">").lower()
 
 
+def _stray_bytes_as_cp1252(err: UnicodeError) -> tuple[str, int]:
+    """Bytes that are not valid UTF-8 are read as Windows-1252, the encoding browsers use for
+    mislabelled Latin text (WHATWG). The classic case: a UK bill saved by an old tool as
+    Windows-1252 but labelled UTF-8, where every £ is the single byte 0xA3."""
+    bad = err.object[err.start:err.end]  # type: ignore[attr-defined]
+    return bad.decode("cp1252", errors="replace"), err.end  # type: ignore[attr-defined]
+
+
+codecs.register_error("countersign-cp1252", _stray_bytes_as_cp1252)
+
+
 def _decode_text(data: bytes, charset: str | None, notes: list[str], where: str) -> str:
+    label = charset or "utf-8"
     try:
-        text = data.decode(charset or "utf-8")
+        text = data.decode(label)
     except (LookupError, UnicodeDecodeError):
-        text = data.decode("utf-8", errors="replace")
-        notes.append(f"{where}: bytes were not valid {charset or 'utf-8'}; damaged characters replaced")
+        # Valid UTF-8 stays UTF-8; only the stray bytes are read as Windows-1252, so nothing is lost.
+        text = data.decode("utf-8", errors="countersign-cp1252")
+        notes.append(f"{where}: labelled {label} but not all of it is; stray bytes read as Windows-1252 (e.g. £)")
     fixed = ftfy.fix_text(text)
     if fixed != text:
         notes.append(f"{where}: repaired mojibake")

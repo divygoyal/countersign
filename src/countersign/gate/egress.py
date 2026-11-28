@@ -50,9 +50,21 @@ class EgressGuard:
         if value and len(value) >= 8:
             self._secrets.append(value)
 
+    @staticmethod
+    def redact_for_owner(text: str) -> tuple[str, int]:
+        """Reports to the owner quote untrusted text (a subject line, a supplier's name). Before they go:
+        * a canary is replaced, never quoted: the owner's mailbox and phone are outside systems too
+          (the phone push goes through ntfy, a third party);
+        * a link is defanged, so a URL in a subject can't get the owner's alert blocked by the rule
+          below, and no attacker link becomes clickable on the owner's phone.
+        Returns (text, how many were replaced). Secrets and honeytokens are not redacted: they block."""
+        text, n1 = CANARY.subn("[canary token removed]", text)
+        text, n2 = URL.subn("[link removed]", text)
+        return text, n1 + n2
+
     def scan_text(self, text: str, allow_urls: bool = False, allow_canaries: bool = False) -> EgressVerdict:
-        """allow_canaries is only for reports to the OWNER: quoting a marker to the owner is reporting,
-        sending it to anyone else is a leak. Secrets and honeytokens are blocked everywhere."""
+        """Secrets and honeytokens are blocked everywhere. Nothing in the agent passes allow_canaries
+        any more: owner reports redact canaries first (redact_canaries) and are then scanned like the rest."""
         findings, trip = [], False
         for s in self._secrets:
             if s in text:
