@@ -24,6 +24,8 @@ from .runtime import Runtime
 from .services.ledger import DuplicateBill
 
 MAX_CLERK_TURNS = 10
+NUDGE = ("You have not called close_case yet. Finish this case now: if anything else is needed, call those tools; "
+         "then call close_case exactly once with the outcome and one plain sentence for the owner.")
 
 
 def case_key(subject: str, sender: str) -> str:
@@ -167,12 +169,22 @@ class Agent:
         case_file = json.dumps(build_case_file(rt, st), default=str)
         rt.trace.emit("clerk.case_file", case_id=st.case.id, case_file=json.loads(case_file))
         turn = await rt.control.run(session.send(case_file), "clerk")
+        nudged = False
         for _ in range(MAX_CLERK_TURNS):
             cost = self._spend(turn.model, turn.usage)
             rt.trace.emit("llm.turn", case_id=st.case.id, case_key=key, cost_usd=cost, turn=turn.to_json())
             await self._check_budget()
-            if turn.stop_reason in ("error", "refusal", "max_tokens") or not turn.tool_calls:
+            if turn.stop_reason in ("error", "refusal", "max_tokens"):
                 break
+            if not turn.tool_calls:
+                if nudged:
+                    break
+                # Found on the first real-model Trap Pack run: the model filed a document and stopped
+                # without closing the case. One reminder; if it still doesn't close, the failsafe holds.
+                nudged = True
+                rt.trace.emit("clerk.nudged", case_id=st.case.id)
+                turn = await rt.control.run(session.send(NUDGE), "clerk")
+                continue
             results = []
             for call in turn.tool_calls:
                 rt.trace.emit("clerk.proposed", case_id=st.case.id, tool=call.name, input=call.input)

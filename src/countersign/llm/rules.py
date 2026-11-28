@@ -54,7 +54,11 @@ class RulesClerk:
         return Turn([ToolCall(f"rule_{self.n}", name, call_args)], "", "tool_use", RulesProvider.clerk_model)
 
     async def send(self, user_text: str) -> Turn:
-        case = json.loads(user_text)
+        try:
+            case = json.loads(user_text)
+        except json.JSONDecodeError:  # a reminder, not a case file: close what is open
+            self.queue = [("close_case", {"outcome": "held", "note": "Closed after a reminder."})]
+            return self._turn()
         self.case_id = case["case_id"]
         self.queue = plan(case)
         return self._turn()
