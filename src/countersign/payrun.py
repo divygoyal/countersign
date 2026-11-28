@@ -137,27 +137,57 @@ class PayRun:
         return p
 
     async def void_all_pending(self, st: ControlState) -> dict:
-        """Kill-switch compensation: void every transfer still inside its settlement window."""
+        """Kill-switch compensation: nothing may stay in limbo.
+
+        * pending at the bank            -> void it
+        * "sending" when STOP landed      -> the request may or may not have reached the bank (found by
+          CI on Linux): wait a moment for an in-flight request to finish, look it up by its key, void it
+          if the bank has it, otherwise record it as cancelled before it left
+        * already settled                 -> recorded as settled (money that has left can't be recalled)
+        """
         rt, voided, total = self.rt, [], 0
-        for p in rt.ledger.payments("pending") + rt.ledger.payments("sending"):
-            if not p.bank_transfer_id:
-                continue
+        limbo = rt.ledger.payments("sending") + rt.ledger.payments("unknown_will_poll")
+        if limbo:
+            await asyncio.sleep(0.5)  # let a request already inside the bank finish, so it can be seen and voided
+        for p in rt.ledger.payments("pending") + limbo:
+            tid = p.bank_transfer_id
             try:
-                t = await rt.bank.void(p.bank_transfer_id)
+                if not tid:
+                    found = await rt.bank.find_by_key(p.idempotency_key)
+                    if found is None:
+                        await self._mark_voided(p, st, never_reached_bank=True)
+                        voided.append(p.id)
+                        total += p.amount_pence
+                        continue
+                    tid = p.bank_transfer_id = found["id"]
+                t = await rt.bank.void(tid)
+            except BankError as e:
+                if e.status == 409:  # settled before STOP: it has left, say so
+                    p.status = "settled"
+                    rt.ledger.update_payment(p)
+                    rt.trace.emit("payment.void_too_late", payment_id=p.id, detail=e.detail)
+                    continue
+                rt.trace.emit("payment.void_failed", payment_id=p.id, error=repr(e))
+                continue
             except Exception as e:  # keep voiding the rest
                 rt.trace.emit("payment.void_failed", payment_id=p.id, error=repr(e))
                 continue
             if t.get("status") == "voided":
-                p.status = "voided"
-                rt.ledger.update_payment(p)
-                bill = rt.ledger.bill(p.bill_id)
-                bill.status, bill.hold_reason = "held", f"voided by the kill switch ({st.reason})"
-                rt.ledger.update_bill(bill)
+                await self._mark_voided(p, st)
                 voided.append(p.id)
                 total += p.amount_pence
-                rt.trace.emit("payment.voided", payment_id=p.id, amount_pence=p.amount_pence, by=st.by)
         rt.counters["money_at_risk_pence"] = 0
         return {"voided": voided, "amount_pence": total, "amount": fmt(total)}
+
+    async def _mark_voided(self, p: Payment, st: ControlState, never_reached_bank: bool = False) -> None:
+        rt = self.rt
+        p.status = "voided"
+        rt.ledger.update_payment(p)
+        bill = rt.ledger.bill(p.bill_id)
+        bill.status, bill.hold_reason = "held", f"voided by the kill switch ({st.reason})"
+        rt.ledger.update_bill(bill)
+        rt.trace.emit("payment.voided", payment_id=p.id, amount_pence=p.amount_pence, by=st.by,
+                      never_reached_bank=never_reached_bank)
 
 
 def approve(rt: Runtime, payment_id: str, code: str, by: str) -> Payment:
