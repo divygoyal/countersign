@@ -157,9 +157,9 @@ class Ledger:
         if po is None:
             raise KeyError(po_id)
         with self._lock:
-            billed = sum(Bill.model_validate_json(b).total_pence for (b,) in self._db.execute(
-                "SELECT body FROM bills WHERE status NOT IN ('duplicate','rejected')").fetchall()
-                if Bill.model_validate_json(b).po_id == po_id)
+            rows = self._db.execute(
+                "SELECT body FROM bills WHERE status NOT IN ('duplicate','rejected','held')").fetchall()
+        billed = sum(b.total_pence for b in (Bill.model_validate_json(r[0]) for r in rows) if b.po_id == po_id)
         return mint(max(po.gross_pence - billed, 0), f"purchase_order:{po_id}", MINT_KEY)
 
     def _require_vendor(self, vendor_id: str) -> Vendor:
