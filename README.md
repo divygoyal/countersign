@@ -33,7 +33,7 @@ It cannot be talked into paying a fraudster, because **the model never decides w
 
 ![The live dashboard after a real Claude Opus 5.5 night: £942 paid, £30,030 of fraud and duplicates stopped, £6,200 waiting for one tap](docs/dashboard-claude-night.png)
 
-*The live dashboard after the recorded Claude night. Replay it with no key: `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl --open`. While transfers are pending, the STOP button's ring counts down the money that can still be voided ([screenshot](docs/dashboard-stop-ring.png)); one press in the browser voided £942 in 51 ms ([screenshot](docs/dashboard-stopped.png)). Every number on the page is built from the trace's events.*
+*The live dashboard after the recorded Claude night. Replay it with no key: `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl --open`. While transfers are pending, the STOP button's ring counts down the money that can still be voided ([screenshot](docs/dashboard-stop-ring.png)); one press voids all of it ([screenshot](docs/dashboard-stopped.png)). Every number on the page is built from the trace's events. Light theme by default; dark is one click away.*
 
 ---
 
