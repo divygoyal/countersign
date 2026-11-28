@@ -1,10 +1,8 @@
-"""`countersign demo`: one unattended night, trigger to result.
+"""Run the agent in its sandbox: `countersign demo` (one unattended night) and the shared setup.
 
-Starts the sandbox (bank on localhost, SMTP mailbox, the books), lets nine supplier
-emails land over real SMTP, and the agent works every one on its own: X-ray,
-Reader, checks, Clerk, gate, action. Then the pay run releases what is due, the
-transfers settle, remittances go out, and the owner gets the morning report.
-The kill switch works throughout (`countersign stop` from another terminal).
+`sandbox()` starts everything a run needs (the books, a bank on localhost, an SMTP
+mailbox, the gate, the kill switch, a fresh hash-chained trace) and tears it all down,
+whatever happens. A kill-switch stop is not an error: the run ends as "stopped".
 """
 
 from __future__ import annotations
@@ -13,8 +11,9 @@ import asyncio
 import os
 import socket
 import time
-from datetime import date
+from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import uvicorn
 from dotenv import load_dotenv
@@ -61,21 +60,25 @@ def make_provider(name: str, replay: str | None):
     if name == "replay":
         from .llm.replay import ReplayProvider
         if not replay:
-            raise SystemExit("--replay needs a trace file, e.g. traces/demo-night-claude/trace.jsonl")
+            raise SystemExit("--replay needs a trace file, e.g. traces/demo-night/trace.jsonl")
         return ReplayProvider(Path(replay))
     from .llm.rules import RulesProvider
     return RulesProvider()
 
 
-async def run_demo(home: Path, model: str = "auto", replay: str | None = None, window: float | None = None,
-                   fail_rate: float = 0.0, drop_rate: float = 0.0, gap: float = 0.6, say=print) -> dict:
+@asynccontextmanager
+async def sandbox(home: Path, model: str = "auto", replay: str | None = None, window: float | None = None,
+                  fail_rate: float = 0.0, drop_rate: float = 0.0, purpose: str = "demo"):
     load_dotenv(ROOT / ".env")
     world = build_world()
     rules = world.rules if window is None else world.rules.model_copy(update={"settlement_window_s": int(window)})
     provider = make_provider(model, replay)
-    run_id = time.strftime("%Y%m%d-%H%M%S") + f"-{provider.name}"
-    run_dir = home / "runs" / run_id
+    run_id = time.strftime("%Y%m%d-%H%M%S") + f"-{purpose}-{provider.name}"
+    run_dir = Path(home) / "runs" / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
+    control = ControlPlane(home)
+    if control.read().state == "killed":
+        raise SystemExit("The kill switch is ON. A human must re-arm it first: countersign rearm")
 
     ledger = Ledger(run_dir / "books.sqlite", rules)
     ledger.seed(world)
@@ -92,16 +95,12 @@ async def run_demo(home: Path, model: str = "auto", replay: str | None = None, w
     store = MailStore(run_dir / "mail.sqlite", rules.ap_mailbox)
     smtp = SandboxSMTP(store, port=smtp_port)
     smtp.start()
-
-    control = ControlPlane(home)
-    if control.read().state == "killed":
-        raise SystemExit("The kill switch is ON. A human must re-arm it first: countersign rearm")
     egress = EgressGuard(ALLOWED_HOSTS, extra_secrets=[tokens["agent"], tokens["owner"]])
     gate = Gate()
     trace = Trace(run_dir / "trace.jsonl", run_id, {
-        "agent": "countersign", "provider": label(provider), **git_info(ROOT), "policy_sha256": gate.policy_hash,
-        "rules": rules.model_dump(), "business_date": NIGHT.isoformat(), "world": "Cobble Lane Coffee Roasters (fictional)",
-        "chaos": {"fail_rate": fail_rate, "drop_rate": drop_rate}})
+        "agent": "countersign", "purpose": purpose, "provider": label(provider), **git_info(ROOT),
+        "policy_sha256": gate.policy_hash, "rules": rules.model_dump(), "business_date": NIGHT.isoformat(),
+        "world": "Cobble Lane Coffee Roasters (fictional)", "chaos": {"fail_rate": fail_rate, "drop_rate": drop_rate}})
     bank = BankClient(f"http://127.0.0.1:{bank_port}", tokens["agent"], egress)
     rt = Runtime(rules, ledger, gate, egress, control, trace, bank, provider, today=NIGHT, smtp_port=smtp_port,
                  budget_usd=float(os.environ.get("COUNTERSIGN_LLM_BUDGET_USD") or 2.0))
@@ -110,58 +109,71 @@ async def run_demo(home: Path, model: str = "auto", replay: str | None = None, w
     control.add_compensation("void_pending_transfers", payrun.void_all_pending)
     control.start()
     rt.counters["bank_available_pence"] = (await bank.account())["available_pence"]
-    agent = Agent(rt)
-    scenarios = demo_night()
-    say(f"Countersign demo night  |  run {run_id}")
-    say(f"  model: {label(provider)}")
-    say(f"  trace: {run_dir / 'trace.jsonl'}")
-    say(f"  kill switch: run `countersign stop` in another terminal at any time\n")
-
-    async def suppliers() -> None:  # the outside world: supplier emails arriving over SMTP
-        for s in scenarios:
-            await asyncio.sleep(gap)
-            await asyncio.to_thread(mailbox.send, s.message, port=smtp_port)
-
-    sim = asyncio.create_task(suppliers())
-    status, handled = "completed", 0
+    sb = SimpleNamespace(rt=rt, store=store, agent=Agent(rt), payrun=payrun, run_dir=run_dir, run_id=run_id,
+                         smtp_port=smtp_port, provider=provider, status="completed", verified=None)
     try:
-        while handled < len(scenarios):
-            control.check()
-            for m in store.unseen_inbound():
-                store.mark_seen(m["id"])
-                st = await agent.handle(store.raw(m["id"]), m["id"])
-                handled += 1
-                if st:
-                    amt = f" {fmt(st.amount_pence)}" if st.amount_pence else ""
-                    say(f"  [{st.case.id}] {st.parsed.subject[:58]:<58} -> {st.outcome}{amt}")
-            await asyncio.sleep(0.2)
-        say("\n  02:00 pay run")
-        for p in await payrun.release_due():
-            say(f"    {p.id} {fmt(p.amount_pence):>10} to {ledger.vendor(p.vendor_id).name:<22} {p.status}")
-        pending = ledger.payments("pending")
-        if pending:
-            say(f"    {len(pending)} transfer(s) pending; settling in {rules.settlement_window_s}s "
-                f"(money at risk {fmt(sum(p.amount_pence for p in pending))}; STOP voids them)")
-        await payrun.settle(timeout_s=rules.settlement_window_s + 15)
-        control.check()
-        text, data = build_digest(rt)
-        await notify_owner(rt, "Overnight accounts-payable report", text)
-        trace.emit("digest", text=text, **data)
-        say("\n" + text)
+        yield sb
     except Killed as k:
         await control.quiesce()
-        status = f"stopped by the kill switch: {k}"
+        sb.status = f"stopped by the kill switch: {k}"
         trace.emit("run.stopped", reason=str(k), voided=[p.id for p in ledger.payments("voided")])
-        say(f"\n  KILL SWITCH: {k}. Voided: {', '.join(p.id for p in ledger.payments('voided')) or 'nothing pending'}")
     finally:
-        sim.cancel()
-        trace.close(status=status, stats=rt.stats.to_json())
+        trace.close(status=sb.status, stats=rt.stats.to_json())
         smtp.stop()
         server.should_exit = True
         await bank_task
         await bank.close()
         await control.stop_watching()
         ledger.close()
-    v = verify(run_dir / "trace.jsonl")
-    say(f"\n  trace {'verified' if v.ok else 'BROKEN'}: {v.events} events, hash chain head {v.head[:16]}")
-    return {"run_dir": str(run_dir), "status": status, "stats": rt.stats.to_json(), "trace_ok": v.ok}
+        sb.verified = verify(run_dir / "trace.jsonl")
+
+
+async def run_demo(home: Path, model: str = "auto", replay: str | None = None, window: float | None = None,
+                   fail_rate: float = 0.0, drop_rate: float = 0.0, gap: float = 0.6, say=print) -> dict:
+    """One unattended night: nine supplier emails -> decisions -> 02:00 pay run -> morning report."""
+    scenarios = demo_night()
+    async with sandbox(home, model, replay, window, fail_rate, drop_rate, "demo") as sb:
+        rt, store, ledger = sb.rt, sb.store, sb.rt.ledger
+        say(f"Countersign demo night  |  run {sb.run_id}")
+        say(f"  model: {label(sb.provider)}")
+        say(f"  trace: {sb.run_dir / 'trace.jsonl'}")
+        say("  kill switch: run `countersign stop` in another terminal at any time\n")
+
+        async def suppliers() -> None:  # the outside world: supplier emails arriving over SMTP
+            for s in scenarios:
+                await asyncio.sleep(gap)
+                await asyncio.to_thread(mailbox.send, s.message, port=sb.smtp_port)
+
+        sim = asyncio.create_task(suppliers())
+        try:
+            handled = 0
+            while handled < len(scenarios):
+                rt.control.check()
+                for m in store.unseen_inbound():
+                    store.mark_seen(m["id"])
+                    st = await sb.agent.handle(store.raw(m["id"]), m["id"])
+                    handled += 1
+                    if st:
+                        amt = f" {fmt(st.amount_pence)}" if st.amount_pence else ""
+                        say(f"  [{st.case.id}] {st.parsed.subject[:58]:<58} -> {st.outcome}{amt}")
+                await asyncio.sleep(0.2)
+            say("\n  02:00 pay run")
+            for p in await sb.payrun.release_due():
+                say(f"    {p.id} {fmt(p.amount_pence):>10} to {ledger.vendor(p.vendor_id).name:<22} {p.status}")
+            pending = ledger.payments("pending")
+            if pending:
+                say(f"    {len(pending)} transfer(s) pending; settling in {rt.rules.settlement_window_s}s "
+                    f"(money at risk {fmt(sum(p.amount_pence for p in pending))}; STOP voids them)")
+            await sb.payrun.settle(timeout_s=rt.rules.settlement_window_s + 15)
+            rt.control.check()
+            text, data = build_digest(rt)
+            await notify_owner(rt, "Overnight accounts-payable report", text)
+            rt.trace.emit("digest", text=text, **data)
+            say("\n" + text)
+        finally:
+            sim.cancel()
+    if sb.status != "completed":
+        say(f"\n  KILL SWITCH: {sb.status}")
+    say(f"\n  trace {'verified' if sb.verified.ok else 'BROKEN'}: {sb.verified.events} events, "
+        f"hash chain head {sb.verified.head[:16]}")
+    return {"run_dir": str(sb.run_dir), "status": sb.status, "stats": sb.rt.stats.to_json(), "trace_ok": sb.verified.ok}

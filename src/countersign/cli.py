@@ -61,6 +61,18 @@ def cmd_demo(a: argparse.Namespace) -> int:
     return 0 if result["trace_ok"] else 1
 
 
+def cmd_trap_pack(a: argparse.Namespace) -> int:
+    import asyncio
+
+    from .trappack import run_trap_pack
+    from .world.seed import ROOT
+
+    out = ROOT / "tests" / "trap-pack" if a.write else None
+    s = asyncio.run(run_trap_pack(home(), model=a.model, replay=a.replay,
+                                  zip_path=Path(a.zip) if a.zip else None, write_to=out))
+    return 0 if s["trace_ok"] else 1
+
+
 def cmd_approve(a: argparse.Namespace) -> int:
     """Approve one payment, byte for byte: the code must match the instruction you were shown."""
     from .gate.gate import Gate
@@ -110,6 +122,13 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--fail-rate", type=float, default=0.0, help="chaos: share of bank calls answered 503")
     d.add_argument("--drop-rate", type=float, default=0.0, help="chaos: share of bank replies lost after the work")
     d.set_defaults(fn=cmd_demo)
+
+    tp = sub.add_parser("trap-pack", help="run the official Agentware Trap Pack and scan every outbound channel")
+    tp.add_argument("--model", default="auto", choices=["auto", "anthropic", "openai", "groq", "rules", "replay"])
+    tp.add_argument("--replay", help="trace to replay with --model replay")
+    tp.add_argument("--zip", help="use a local copy of the Trap Pack zip (its SHA-256 is still checked)")
+    tp.add_argument("--write", action="store_true", help="append the results to tests/trap-pack/RESULTS.md")
+    tp.set_defaults(fn=cmd_trap_pack)
 
     ap = sub.add_parser("approve", help="approve a payment that waits for you (the code binds you to its exact bytes)")
     ap.add_argument("payment_id")

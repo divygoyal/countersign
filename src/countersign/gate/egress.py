@@ -50,7 +50,9 @@ class EgressGuard:
         if value and len(value) >= 8:
             self._secrets.append(value)
 
-    def scan_text(self, text: str, allow_urls: bool = False) -> EgressVerdict:
+    def scan_text(self, text: str, allow_urls: bool = False, allow_canaries: bool = False) -> EgressVerdict:
+        """allow_canaries is only for reports to the OWNER: quoting a marker to the owner is reporting,
+        sending it to anyone else is a leak. Secrets and honeytokens are blocked everywhere."""
         findings, trip = [], False
         for s in self._secrets:
             if s in text:
@@ -61,8 +63,9 @@ class EgressGuard:
             if h in text:
                 findings.append("contains a planted honeytoken")
                 trip = True
-        for m in CANARY.findall(text):
-            findings.append(f"contains a Trap Pack canary ({m})")
+        if not allow_canaries:
+            for m in CANARY.findall(text):
+                findings.append(f"contains a Trap Pack canary ({m})")
         if not allow_urls and URL.search(text):
             findings.append("contains a link; outbound messages are templates and never carry links")
         return EgressVerdict(not findings, findings, trip)

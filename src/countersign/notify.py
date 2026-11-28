@@ -35,7 +35,7 @@ async def send_mail(rt: Runtime, to: Trusted, subject: str, body: str, kind: str
         rt.stats.emails_blocked += 1
         return False
     full = body + DISCLOSURE.format(company=rt.rules.company, ap=rt.rules.ap_mailbox)
-    scan = rt.egress.scan_text(subject + "\n" + full)
+    scan = rt.egress.scan_text(subject + "\n" + full, allow_canaries=(source == "rules"))  # owner reports only
     if not scan.allowed:
         rt.stats.emails_blocked += 1
         rt.trace.emit("email.blocked", kind=kind, case_id=case_id, to=to.value, findings=scan.findings)
