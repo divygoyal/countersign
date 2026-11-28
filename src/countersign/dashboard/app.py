@@ -86,8 +86,15 @@ def create_dashboard(hub: Hub, control: ControlPlane, approve_fn=None, mail_stor
         st = control.read()
         return {"state": st.state, "reason": st.reason, "by": st.by}
 
+    @app.get("/api/mode")
+    def mode() -> dict:
+        """live: an agent is running (STOP and approvals work). Otherwise this is a replay of a trace."""
+        return {"live": approve_fn is not None, "inject": inject_fn is not None}
+
     @app.post("/api/stop")
     def stop() -> dict:
+        if approve_fn is None:  # a replay: pressing STOP here must not kill the next real run
+            raise HTTPException(409, "this is a replay of a recorded night: nothing is running to stop")
         st = control.kill("STOP pressed on the dashboard", "dashboard")
         return {"state": st.state, "reason": st.reason}
 
