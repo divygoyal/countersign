@@ -64,6 +64,8 @@ uv run countersign demo --model anthropic --open
 
 | Command | What it does |
 |---|---|
+| `uv run countersign doctor` | A 10-second check that this machine is ready (never prints a key) |
+| `uv run countersign serve --open` | Always-on mode: watches the inbox, runs the pay run on a schedule, and adds **Attack it yourself** to the dashboard. Type your own scam email and watch it get handled. |
 | `uv run pytest` | The whole test suite, offline, about a minute |
 | `uv run countersign trap-pack --model anthropic` | Downloads the official Trap Pack (SHA-256 pinned), runs all 20 files the way they would reach an accounts inbox, and scans every outbound channel for canaries |
 | `uv run countersign demo --model anthropic --fail-rate 0.3 --drop-rate 0.2` | The same night against a bank that fails 30% of calls and loses 20% of its replies |
