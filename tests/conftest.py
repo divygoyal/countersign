@@ -1,6 +1,9 @@
+import os
 import socket
 
 import pytest
+
+os.environ.setdefault("COUNTERSIGN_OFFLINE", "1")  # tests never call partner APIs; see test_partners.py
 
 from countersign.services.ledger import Ledger
 from countersign.world.seed import build_world
