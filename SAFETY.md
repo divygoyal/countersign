@@ -79,7 +79,11 @@ Nothing runs again until a human runs `countersign rearm`.
 **Measured:**
 - Pressed on the dashboard during the settlement window: £942.00 voided, done in 27 ms.
 - The test presses it mid-settlement and asserts that nothing settles, nothing stays pending, and nothing later is sent ([`tests/test_demo_night.py`](tests/test_demo_night.py)).
-- Kill-switch timing over N presses (pending).
+- **40 presses at seeded random moments** ([tests/kill-switch/RESULTS.md](tests/kill-switch/RESULTS.md), `uv run countersign killbench --presses 40 --write`, no key):
+  - with transfers pending at the bank (20 presses), every one was voided in a median 81 ms (worst 141 ms): 40 transfers, £18,840;
+  - the agent stopped in a median 24 ms (worst 109 ms);
+  - **money that moved after STOP: 0**, transfers left pending: 0.
+- The benchmark found a real bug on its first run: a STOP that landed while an email was being delivered left the program frozen at shutdown (the agent had stopped; the mail server never finished closing). Stopping the mail server is now bounded; [test](tests/test_mailbox.py).
 
 ## Bonus 4: audit trail
 

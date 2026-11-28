@@ -28,7 +28,7 @@ It cannot be talked into paying a fraudster, because **the model never decides w
 | **Demo** | Video: *link added at submission*. Two recorded real-model nights, each 9 of 9 cases handled as intended, can be watched or re-run with **no key**: [Claude Opus 5.5](traces/demo-night-claude-opus-5-5/trace.jsonl) ($0.23) and [gpt-oss-120b on Groq](traces/demo-night-groq-gpt-oss-120b/trace.jsonl). `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl`, or `uv run countersign demo --model replay --replay traces/demo-night-claude-opus-5-5/trace.jsonl`. |
 | **Safety: guardrails in code** | [`policy/countersign.cedar`](policy/countersign.cedar) plus invariants in [`gate/gate.py`](src/countersign/gate/gate.py). A [3,000-case property test](tests/test_gate.py) checks that an ALLOW only ever happens when every invariant holds. |
 | **Safety: live monitoring** | The dashboard at http://127.0.0.1:8100 opens with every demo. It shows the current step, each proposal and the gate's verdict with its rule id, money at risk with a countdown, model cost, X-ray evidence and approvals. |
-| **Safety: kill switch** | A STOP button, `countersign stop`, a `STOP` file, or a tripwire. In-flight calls are cancelled and **pending bank transfers are voided**. Measured on the dashboard: £942 voided in 27 ms. [Test](tests/test_demo_night.py). |
+| **Safety: kill switch** | A STOP button, `countersign stop`, a `STOP` file, or a tripwire. In-flight calls are cancelled and **pending bank transfers are voided**. [40 random presses](tests/kill-switch/RESULTS.md): every pending transfer voided in a median 81 ms (worst 141 ms), **no money moved after STOP**. [Test](tests/test_demo_night.py). |
 | **Safety: audit trail** | One hash-chained JSON line per step in `.countersign/runs/<run>/trace.jsonl`. `countersign verify` names the first edited, deleted or reordered line. `countersign dashboard <trace>` replays any run. Every trace records its git commit and policy hash. |
 
 ---
@@ -72,6 +72,7 @@ uv run countersign demo --model anthropic --open
 | `uv run countersign dashboard <trace.jsonl>` | Replays any recorded run in the dashboard (no agent, no key) |
 | `uv run countersign verify <trace.jsonl>` | Checks a trace's hash chain |
 | `uv run countersign stop` / `rearm` / `status` | The kill switch from a terminal |
+| `uv run countersign killbench --presses 40` | Presses STOP at 40 random moments over 40 nights (no key) and times each one; checks that no money moves after STOP |
 | `uv run countersign approve <payment> <code>` | Approves exactly the payment you were shown; any change to it voids the code |
 
 ### Models, keys and cost

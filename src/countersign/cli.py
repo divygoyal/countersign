@@ -168,6 +168,17 @@ def cmd_eval(a: argparse.Namespace) -> int:
     return 0 if s["traces_ok"] else 1
 
 
+def cmd_killbench(a: argparse.Namespace) -> int:
+    import asyncio
+
+    from .killbench import run_killbench
+    from .world.seed import ROOT
+
+    s = asyncio.run(run_killbench(home(), presses=a.presses, seed=a.seed, window=a.window,
+                                  out=ROOT / "tests" / "kill-switch" if a.write else None))
+    return 0 if s["traces_ok"] and not s["money_moved_after_stop"] and not s["left_pending"] else 1
+
+
 def cmd_approve(a: argparse.Namespace) -> int:
     """Approve one payment, byte for byte: the code must match the instruction you were shown."""
     from .gate.gate import Gate
@@ -262,6 +273,13 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--concurrency", type=int, default=4)
     ev.add_argument("--write", action="store_true", help="save the report under tests/eval/")
     ev.set_defaults(fn=cmd_eval)
+
+    kb = sub.add_parser("killbench", help="press STOP at random moments over many nights; time it and check no money moves")
+    kb.add_argument("--presses", type=int, default=20)
+    kb.add_argument("--seed", type=int, default=7)
+    kb.add_argument("--window", type=float, default=3.0, help="settlement window in seconds")
+    kb.add_argument("--write", action="store_true", help="save the report under tests/kill-switch/")
+    kb.set_defaults(fn=cmd_killbench)
 
     ap = sub.add_parser("approve", help="approve a payment that waits for you (the code binds you to its exact bytes)")
     ap.add_argument("payment_id")
