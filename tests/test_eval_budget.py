@@ -46,4 +46,9 @@ def test_no_cap_runs_everything_and_the_order_mixes_families(tmp_path, monkeypat
     s = asyncio.run(ev.run_eval(tmp_path, model="rules", concurrency=1, say=lambda *a: None))
     assert s["skipped_for_budget"] == 0 and s["cases"] == s["planned"] == 158
     assert {c.family for c in ran[:20]} == {"A", "B", "C", "D"}  # any early stop is still a mixed sample
+    # ...and exactly the documented order, not whatever order the event loop happened to start them in
+    from countersign.eval.corpus import build_corpus
+    singles, pairs = build_corpus()
+    expected = ev.mixed_order([[c] for c in singles] + [[o, d] for o, d in pairs])
+    assert [c.id for c in ran] == [j[-1].id for j in expected]
     assert "Stopped at the spend cap" not in ev.report_md(s, [_fake_result([c], 0.0) for c in ran])

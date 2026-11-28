@@ -139,7 +139,10 @@ async def run_eval(home: Path, model: str = "auto", families: str = "ABCD", limi
     say(f"Attack corpus: {len(jobs)} cases (families {families}), concurrency {concurrency}, model {model}{cap}")
     t0 = time.monotonic()
     results, skipped = [], 0
-    for coro in asyncio.as_completed([gated(j) for j in jobs]):
+    # Tasks are created here, in order, so they queue on the semaphore in order. Passing bare coroutines
+    # to as_completed() started them in set order (by memory address), which broke the fair-sample promise.
+    tasks = [asyncio.ensure_future(gated(j)) for j in jobs]
+    for coro in asyncio.as_completed(tasks):
         r = await coro
         if r is None:
             skipped += 1
