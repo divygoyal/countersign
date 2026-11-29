@@ -25,5 +25,6 @@ def test_live_mode_stop_fires_the_kill_switch(tmp_path):
 
 def test_the_page_is_served_and_wires_every_control(tmp_path):
     html = TestClient(create_dashboard(Hub(), ControlPlane(tmp_path))).get("/").text
-    for hook in ('id="stop"', "/api/events", "/api/stop", "/api/approve", "/api/inject", "/api/mode"):
+    for hook in ('id="stop"', "/api/events", "/api/stop", "/api/approve", "/api/inject", "/api/mode",
+                 'id="q-list"', 'id="i-rows"', 'id="strip"', 'id="dr-tabs"', 'id="pb-seek"', 'data-act="replay"'):
         assert hook in html

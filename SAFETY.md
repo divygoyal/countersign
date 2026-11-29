@@ -53,9 +53,11 @@ The short version:
 - every Clerk proposal, with the gate's verdict and rule ids;
 - money paid, **money at risk** (pending, with a settlement countdown), scheduled, waiting for approval, and stopped;
 - model cost so far and proposals refused;
-- the X-ray evidence of hidden text;
-- mail sent;
-- approvals.
+- each bill's path through the seven stages (Inbox, X-ray, Reader, Checks, Clerk, Gate, Bank), and on its sheet the email, the X-ray evidence of hidden text, every check, every decision and the mail sent;
+- approvals;
+- whether the page still has its connection to the agent. If it is lost mid-run, the page says so and names `countersign stop` as the way to stop.
+
+When a night has ended, **Replay the night** plays it again in the page at up to 12×, with a scrubber that marks where each email arrived.
 
 `countersign dashboard <trace>` replays any recorded run at its original pace.
 

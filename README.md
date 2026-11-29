@@ -33,7 +33,11 @@ It cannot be talked into paying a fraudster, because **the model never decides w
 
 ![The live dashboard after a real Claude Opus 5.5 night: £942 paid, £30,030 of fraud and duplicates stopped, £6,200 waiting for one tap](docs/dashboard-claude-night.png)
 
-*The live dashboard after the recorded Claude night. Replay it with no key: `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl --open`. While transfers are pending, the STOP button's ring counts down the money that can still be voided ([screenshot](docs/dashboard-stop-ring.png)); one press voids all of it ([screenshot](docs/dashboard-stopped.png)). Every number on the page is built from the trace's events. Light theme by default; dark is one click away.*
+*The live dashboard after the recorded Claude night. Replay it with no key: `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl --open`. Every number on the page is built from the trace's events. Light theme by default; dark is one click away.*
+
+![The action queue, the night's money as one strip, and every bill with a dot for each of the seven stages](docs/dashboard-queue-invoices.png)
+
+*Further down the same page: what needs the owner, where the money that was asked for went, and how far each bill got (round = passed, diamond = problem found, triangle = flagged). Click any bill for its full sheet: the email, the hidden text the X-ray removed, every check and every decision ([screenshot](docs/dashboard-bill-sheet.png)). **Replay the night** plays it again at up to 12× with a scrubber. While transfers are pending, the STOP button's ring counts down the money that can still be voided ([screenshot](docs/dashboard-stop-ring.png)); one press voids all of it ([screenshot](docs/dashboard-stopped.png)).*
 
 ---
 
