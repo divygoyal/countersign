@@ -14,6 +14,10 @@ on:
         description: "Also run a second night, to press STOP in Telegram"
         type: boolean
         default: true
+      check_only:
+        description: "Only check that both services answer and the bot is free; run nothing else"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,7 +39,11 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync
 
+      - name: "0. Do both services answer from here, and is the bot free?"
+        run: uv run python scripts/live/check.py
+
       - name: "1. Telegram: the owner opens the one-time link and presses Start. Then a whole night runs."
+        if: ${{ !inputs.check_only }}
         run: |
           uv run countersign demo $NIGHT --window 60 --wait-for-telegram 540 > night1.log 2>&1 &
           night=$!
@@ -53,14 +61,15 @@ jobs:
           wait $night
 
       - name: "2. Telegram again: a second night. Press STOP on an alert, or send STOP in the chat."
-        if: ${{ inputs.stop_night }}
+        if: ${{ inputs.stop_night && !inputs.check_only }}
         run: uv run countersign demo $NIGHT --window 120 --start-delay 20
 
       - name: A person re-arms the kill switch (it stays fired until someone does)
-        if: always()
+        if: ${{ always() && !inputs.check_only }}
         run: uv run countersign rearm
 
       - name: "3. Gmail: one new message is read from the real inbox, read-only. Its alert goes to Telegram."
+        if: ${{ !inputs.check_only }}
         run: |
           uv run countersign serve --model rules --for 110 &
           sleep 40   # the first look at the mailbox only marks "from now"; the test message must arrive after it
@@ -68,14 +77,14 @@ jobs:
           wait
 
       - name: What the traces recorded
-        if: always()
+        if: ${{ always() && !inputs.check_only }}
         run: |
           uv run python scripts/live/summary.py
           for t in .countersign/runs/*/trace.jsonl; do uv run countersign verify "$t"; done
           gh issue list --state open --search "Live test: tap to link Telegram in:title" --json number --jq '.[].number' | xargs -r -n1 gh issue close || true
 
       - name: Keep the two nights' traces (they hold no chat id, address, token or password)
-        if: always()
+        if: ${{ always() && !inputs.check_only }}
         uses: actions/upload-artifact@v4
         with:
           name: live-telegram-nights
