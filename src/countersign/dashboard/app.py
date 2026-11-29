@@ -44,6 +44,11 @@ class ApproveBody(BaseModel):
     code: str
 
 
+class Confirm(BaseModel):
+    """A JSON body on purpose: another website can't make the browser send one to this server unasked."""
+    confirm: bool = True
+
+
 class AttackBody(BaseModel):
     from_name: str = ""
     from_addr: str
@@ -52,7 +57,8 @@ class AttackBody(BaseModel):
     html: str = ""
 
 
-def create_dashboard(hub: Hub, control: ControlPlane, approve_fn=None, mail_store=None, inject_fn=None) -> FastAPI:
+def create_dashboard(hub: Hub, control: ControlPlane, approve_fn=None, mail_store=None, inject_fn=None,
+                     connections=None) -> FastAPI:
     app = FastAPI(title="Countersign live")
 
     @app.on_event("startup")
@@ -121,6 +127,27 @@ def create_dashboard(hub: Hub, control: ControlPlane, approve_fn=None, mail_stor
             raise HTTPException(413, "keep it under 50,000 characters")
         await inject_fn(body)
         return {"sent": True}
+
+    @app.get("/api/connections")
+    def connections_status() -> dict:
+        """Where mail comes in and where alerts go. Says what is set up; never returns a token or a password."""
+        from ..connections import static_status
+
+        return connections.status() if connections is not None else static_status()
+
+    @app.post("/api/connections/telegram/test")
+    async def telegram_test(body: Confirm) -> dict:
+        if connections is None or connections.bot is None:
+            raise HTTPException(409, "Telegram isn't set up in this run")
+        if not await connections.telegram_test():
+            raise HTTPException(409, connections.bot.problem() or "no chat is linked yet")
+        return {"sent": True}
+
+    @app.post("/api/connections/telegram/unlink")
+    def telegram_unlink(body: Confirm) -> dict:
+        if connections is None or not connections.telegram_unlink():
+            raise HTTPException(409, "no chat is linked")
+        return {"unlinked": True}
 
     @app.get("/api/mail")
     def mail() -> list[dict]:

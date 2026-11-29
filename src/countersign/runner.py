@@ -38,7 +38,7 @@ from .world.scenarios import ATTACKER_ACCOUNTS, NIGHT, demo_night
 from .world.seed import ROOT, build_world
 
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "api.anthropic.com", "api.groq.com", "integrate.api.nvidia.com",
-                 "openrouter.ai", "api.keenable.ai", "treg.to", "ntfy.sh"}
+                 "openrouter.ai", "api.keenable.ai", "treg.to", "ntfy.sh", "api.telegram.org", "imap.gmail.com"}
 
 
 def free_port() -> int:
@@ -81,7 +81,8 @@ def make_provider(name: str, replay: str | None):
     return RulesProvider()
 
 
-async def start_dashboard(hub, control, approve_fn=None, mail_store=None, port: int = 8100, inject_fn=None):
+async def start_dashboard(hub, control, approve_fn=None, mail_store=None, port: int = 8100, inject_fn=None,
+                          connections=None):
     """Serve the live dashboard on 127.0.0.1 (next free port if 8100 is taken). Returns (server, task, url)."""
     from .dashboard.app import create_dashboard
 
@@ -90,7 +91,7 @@ async def start_dashboard(hub, control, approve_fn=None, mail_store=None, port: 
             s.bind(("127.0.0.1", port))
     except OSError:
         port = free_port()
-    server = uvicorn.Server(uvicorn.Config(create_dashboard(hub, control, approve_fn, mail_store, inject_fn),
+    server = uvicorn.Server(uvicorn.Config(create_dashboard(hub, control, approve_fn, mail_store, inject_fn, connections),
                                            host="127.0.0.1", port=port, log_level="warning"))
     task = asyncio.create_task(server.serve())
     while not server.started:
@@ -111,6 +112,30 @@ def _quiet_windows_socket_noise() -> None:
         lp.default_exception_handler(context)
 
     loop.set_exception_handler(handler)
+
+
+def _connect_owner_channels(rt: Runtime, home: Path, store: MailStore, smtp_port: int, purpose: str, say):
+    """Optional connectors, each one off unless its settings are present: Telegram for the owner's alerts
+    (a demo night or always-on mode), and a real Gmail inbox as a second way in (always-on mode only).
+    Evaluations, the Trap Pack and the kill-switch benchmark never use either."""
+    from . import gmail
+    from . import telegram as tg
+    from .connections import Connections, ConnectionStore
+
+    conn, tasks = Connections(rt.rules, smtp_port, purpose), []
+    if purpose not in ("demo", "serve"):
+        return conn, tasks
+    state = ConnectionStore(home)
+    if tg.token() and rt.egress.check_host(tg.API).allowed:
+        rt.telegram = conn.bot = tg.TelegramBot(rt, tg.token(), state)
+        tasks.append(asyncio.create_task(conn.bot.run()))
+        say("  telegram: alerts with STOP/Approve buttons go to the linked chat (link it on the dashboard's Connections page)")
+    if purpose == "serve" and gmail.configured():
+        address, password = gmail.configured()
+        conn.gmail = gmail.GmailIntake(rt, state, store, address, password)
+        tasks.append(asyncio.create_task(conn.gmail.run()))
+        say("  gmail: reading new mail from the connected inbox, read-only")
+    return conn, tasks
 
 
 @asynccontextmanager
@@ -159,6 +184,7 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
     control.add_compensation("void_pending_transfers", payrun.void_all_pending)
     control.start()
     rt.counters["bank_available_pence"] = (await bank.account())["available_pence"]
+    conn, linked = _connect_owner_channels(rt, home, store, smtp_port, purpose, say)
     dash = None
     if dashboard:
         from .dashboard.app import Hub
@@ -181,7 +207,7 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
             await asyncio.to_thread(mailbox.send, m, port=smtp_port)
 
         dash = await start_dashboard(hub, control, lambda pid, code: approve(rt, pid, code, "owner (dashboard)"), store,
-                                     inject_fn=inject if purpose == "serve" else None)
+                                     inject_fn=inject if purpose == "serve" else None, connections=conn)
         say(f"  live dashboard: {dash[2]}")
     sb = SimpleNamespace(rt=rt, store=store, agent=Agent(rt), payrun=payrun, run_dir=run_dir, run_id=run_id,
                          smtp_port=smtp_port, provider=provider, status="completed", verified=None,
@@ -207,8 +233,9 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
         if control.fired is not None and sb.status == "completed":
             sb.status = f"stopped by the kill switch after the work had finished: {control.fired.reason}"
             trace.emit("run.stopped", reason=control.fired.reason, voided=[p.id for p in ledger.payments("voided")])
-        if phone_task:
-            phone_task.cancel()
+        for task in [phone_task, *linked]:
+            if task:
+                task.cancel()
         trace.close(status=sb.status, stats=rt.stats.to_json())
         if dash and hold:
             say(f"\n  Run finished. The dashboard stays up at {dash[2]} until you press Ctrl+C.")

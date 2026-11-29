@@ -75,24 +75,28 @@ def parse_command(text: str) -> tuple[str, list[str]] | None:
     return None
 
 
-async def handle_command(rt: Runtime, text: str) -> str:
+WHERE = {"phone": "on the owner's phone", "telegram": "in the owner's Telegram"}
+
+
+async def handle_command(rt: Runtime, text: str, via: str = "phone") -> str:
+    """Act on one command from the owner's phone or Telegram chat. Anything that isn't a command is ignored."""
     from .payrun import approve
 
     parsed = parse_command(text)
     if parsed is None:
-        rt.trace.emit("phone.ignored", text=text[:80])
+        rt.trace.emit(f"{via}.ignored", text=text[:80])
         return "ignored"
     cmd, args = parsed
     if cmd == "STOP":
-        rt.trace.emit("phone.command", command="STOP")
-        rt.control.kill("STOP pressed on the owner's phone", "phone")
+        rt.trace.emit(f"{via}.command", command="STOP")
+        rt.control.kill(f"STOP pressed {WHERE[via]}", via)
         return "stopped"
     try:
-        p = approve(rt, args[0], args[1], by="owner (phone)")
+        p = approve(rt, args[0], args[1], by=f"owner ({via})")
     except ValueError as e:
-        rt.trace.emit("phone.command", command="APPROVE", payment_id=args[0], approved=False, why=str(e))
+        rt.trace.emit(f"{via}.command", command="APPROVE", payment_id=args[0], approved=False, why=str(e))
         return "refused"
-    rt.trace.emit("phone.command", command="APPROVE", payment_id=p.id, approved=True)
+    rt.trace.emit(f"{via}.command", command="APPROVE", payment_id=p.id, approved=True)
     return "approved"
 
 

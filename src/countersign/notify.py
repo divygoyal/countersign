@@ -62,12 +62,14 @@ async def send_mail(rt: Runtime, to: Trusted, subject: str, body: str, kind: str
 
 async def notify_owner(rt: Runtime, subject: str, body: str, case_id: str | None = None,
                        buttons: list[tuple[str, str]] | None = None, urgent: bool = False) -> bool:
-    """Email the owner; if a phone topic is set, also push it with STOP/Approve buttons."""
+    """Email the owner. If a phone topic or a Telegram chat is set up, send it there too, with STOP/Approve buttons."""
     from .phone import push
 
     sent = await send_mail(rt, rt.ledger.owner_contact(), subject, body, "owner_alert", case_id)
     if not rt.control.killed:
+        actions = (buttons or []) + ([("STOP everything", "STOP")] if urgent else [])
         await push(rt, subject, body[:900], priority="high" if urgent else "default",
-                   tags=["rotating_light"] if urgent else ["moneybag"],
-                   actions=(buttons or []) + ([("STOP everything", "STOP")] if urgent else []))
+                   tags=["rotating_light"] if urgent else ["moneybag"], actions=actions)
+        if rt.telegram is not None:
+            await rt.telegram.send(subject, body[:900], actions)
     return sent

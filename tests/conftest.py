@@ -4,10 +4,10 @@ import socket
 import pytest
 
 os.environ.setdefault("COUNTERSIGN_OFFLINE", "1")  # tests never call partner APIs; see test_partners.py
-# Tests never call a paid model or the owner's phone, whatever the developer's .env holds:
-# load_dotenv never overwrites a variable that is already set, even to "".
+# Tests never call a paid model, the owner's phone, their Telegram or their Gmail, whatever the
+# developer's .env holds: load_dotenv never overwrites a variable that is already set, even to "".
 for _k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GROQ_API_KEY", "OPENAI_COMPAT_API_KEY",
-           "OPENAI_COMPAT_BASE_URL", "NTFY_TOPIC"):
+           "OPENAI_COMPAT_BASE_URL", "NTFY_TOPIC", "TELEGRAM_BOT_TOKEN", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD"):
     os.environ[_k] = ""
 
 from countersign.services.ledger import Ledger

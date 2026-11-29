@@ -46,6 +46,7 @@ class Runtime:
     budget_usd: float = 2.0
     stats: Stats = field(default_factory=Stats)
     counters: dict = field(default_factory=dict)
+    telegram: Any = None  # telegram.TelegramBot when the owner has linked a chat; alerts go there too
 
     def next_id(self, prefix: str) -> str:
         n = self.ledger.get_meta(f"seq:{prefix}", 0) + 1
