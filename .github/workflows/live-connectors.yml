@@ -71,7 +71,9 @@ jobs:
       - name: "3. Gmail: one new message is read from the real inbox, read-only. Its alert goes to Telegram."
         if: ${{ !inputs.check_only }}
         run: |
-          uv run countersign serve --model rules --for 110 &
+          # Its output is not shown: a real mailbox may receive real mail in these two minutes, and the log would print the subjects.
+          # The summary step below reports what was taken, by count and size only.
+          uv run countersign serve --model rules --for 110 > /dev/null 2>&1 &
           sleep 40   # the first look at the mailbox only marks "from now"; the test message must arrive after it
           uv run python scripts/live/send_test_invoice.py
           wait
