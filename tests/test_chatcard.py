@@ -100,3 +100,34 @@ def test_an_alert_of_an_unknown_shape_still_goes_out_readable():
 def test_a_very_long_alert_is_cut_at_a_line_not_mid_word():
     text = card("Overnight accounts-payable report", "Overnight report, Co, Friday\n\n" + "\n".join(f"  - item {i} " + "x" * 60 for i in range(200)))
     assert len(text) <= LIMIT + 2 and text.endswith("\n…") and text.split("\n")[-2].startswith("• item ")
+
+
+def test_the_dashboards_phone_preview_draws_the_same_cards():
+    """The page has its own copy of these rules, in JavaScript. Run it on the same alerts and compare.
+    Skipped where Node isn't installed; CI has it."""
+    import html
+    import shutil
+    import subprocess
+
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node isn't installed here")
+    root = Path(__file__).parent.parent
+    alerts = list(_alerts().items()) + [
+        ("Held for you: case C-0003", "Case C-0003 was held because the Clerk did not close the case. Before that, the Clerk had done: "
+                                      "file document. Nothing has been paid."),
+        ("Payment held: £412.80", "Payment PAY-0001 was not released: the bank said no."),
+        ("Needs you: impersonation (case C-0001)", "Case C-0001: message from evil.test with subject [<b>PAY</b> & co].\n"
+                                                   "What the checks found: sender: not on file; reply_to: goes elsewhere.\nNothing has been paid."),
+        ("Something new", ""),
+    ]
+    r = subprocess.run([node, str(root / "tests" / "support" / "cards_from_page.mjs"),
+                        str(root / "src" / "countersign" / "dashboard" / "static" / "index.html")],
+                       input=json.dumps(alerts), capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    from_page = json.loads(r.stdout)
+    for (subject, body), page_card in zip(alerts, from_page, strict=True):
+        # the page escapes quotes as well as < > &, which shows the same on screen
+        assert html.unescape(page_card) == html.unescape(card(subject, body)), subject

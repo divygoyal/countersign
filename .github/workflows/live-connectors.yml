@@ -26,7 +26,7 @@ permissions:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     env:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
@@ -45,7 +45,7 @@ jobs:
       - name: "1. Telegram: the owner opens the one-time link and presses Start. Then a whole night runs."
         if: ${{ !inputs.check_only }}
         run: |
-          uv run countersign demo $NIGHT --window 60 --wait-for-telegram 540 > night1.log 2>&1 &
+          uv run countersign demo $NIGHT --window 60 --wait-for-telegram 1500 > night1.log 2>&1 &
           night=$!
           link=""
           for i in $(seq 1 120); do
@@ -55,7 +55,7 @@ jobs:
           done
           if [ -n "$link" ]; then
             gh issue create --title "Live test: tap to link Telegram" \
-              --body "Open this on your phone and press **Start**. It works once, and waits 9 minutes: $link" || true
+              --body "Open this on your phone and press **Start**. It works once, and waits 25 minutes: $link" || true
           fi
           tail -n +1 -f night1.log --pid=$night
           wait $night

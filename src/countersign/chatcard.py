@@ -13,7 +13,7 @@ from __future__ import annotations
 import html
 import re
 
-CHECKS = {"sender": "Sender", "reply_to": "Reply-To", "email_auth": "Email authentication", "hidden_content": "Hidden text",
+CHECKS = {"sender": "Sender", "reply_to": "Reply-To", "email_auth": "Email auth", "hidden_content": "Hidden text",
           "arithmetic": "Arithmetic", "dates": "Dates", "bank_details": "Bank details", "duplicate": "Duplicate",
           "three_way_match": "Order and delivery", "contract_match": "Contract price", "web_presence": "Web presence"}
 # check details contain "; " themselves, so the list is split only where the next check's name begins

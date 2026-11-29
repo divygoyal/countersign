@@ -400,8 +400,9 @@ button.hcase{cursor:pointer;transition:background .2s,border-color .2s} button.h
 .ph-chat::-webkit-scrollbar{display:none}
 .bub{align-self:flex-start;max-width:93%;padding:9px 11px 7px;border-radius:15px 15px 15px 5px;background:var(--surface);border:1px solid var(--line);
   font-size:12px;line-height:1.42;color:var(--ink-2)}
-.bub b{display:block;margin-bottom:3px;font:700 12.5px/1.3 var(--font-ui);color:var(--ink)}
-.bub p{margin:0;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}
+.tgc{white-space:pre-line;overflow-wrap:anywhere}
+.tgc b{font-weight:700;color:var(--ink)} .tgc i{color:var(--ink-3)}
+.tgc code{font-family:var(--font-mono);font-size:10.5px;padding:1px 4px;border-radius:4px;background:var(--surface-3);color:var(--ink)}
 .bub time{display:block;margin-top:3px;text-align:right;font-size:10px;color:var(--ink-3)}
 .kb{align-self:flex-start;width:93%;display:flex;flex-direction:column;gap:5px;margin-top:-5px}
 .kb span{display:flex;justify-content:center;align-items:center;gap:6px;height:32px;border-radius:10px;background:var(--surface-3);border:1px solid var(--line-2);
@@ -1513,6 +1514,69 @@ function stripTip(t){
   tip.classList.toggle("up", up); tip.style.top = ((up ? sb.top : sb.bottom) - card.top) + "px";
 }
 
+/* ============ an owner alert laid out for a chat ============
+   The same rules as chatcard.py, which builds what arrives in Telegram: a headline, the facts on their own lines,
+   one bullet per failed check or reason. It only rearranges the alert's own words, and escapes them first. */
+const CARD_ICONS = [["Possible payment fraud","🛑"],["Approval needed","🟡"],["Overnight","☀️"],["Test alert","✅"]];
+const SECTION_ICONS = [["Paid","✅"],["Scheduled","📅"],["Waiting","🟡"],["Stopped","🛑"],["Flagged","⚠️"]];
+const NEXT_CHECK = new RegExp(";\\s+(?=(?:" + Object.keys(CHECK_NAMES).join("|") + "|signal:[a-z_]+):\\s)");
+const NOTHING_PAID = "Nothing has been paid.";
+function chatReason(r){ r = r.trim().replace(/\.$/, ""); let m;
+  if (/ask me first/.test(r)) return "this supplier is set to ask you first";
+  if ((m = r.match(/supplier's auto-pay limit \(([\d,.]+)\)/))) return +m[1].replace(/,/g, "") === 0 ? "" : `it is over this supplier's £${m[1]} auto-pay limit`;
+  if ((m = r.match(/per-payment limit \(([\d,.]+)\)/))) return `it is over your £${m[1]} per-payment limit`;
+  return r; }
+function chatCard(subject, text){
+  const B = t => `<b>${esc(String(t).trim())}</b>`, noCase = t => String(t).replace(/\s*\(case C-\d+\)/g, "").trim();
+  const cm = (subject + "\n" + text).match(/\(case (C-\d+)\)/) || String(subject).match(/\bcase (C-\d+)\b/i), kase = cm ? cm[1] : null;
+  const title = noCase(subject), body = noCase(String(text).split("\n--\n")[0]);
+  const at = title.indexOf(": "), head = at < 0 ? title : title.slice(0, at), rest = at < 0 ? "" : title.slice(at + 2);
+  if (title.startsWith("Overnight")) {
+    const lines = body.split("\n"), first = (lines.shift() || "").split(", "), out = ["☀️ " + B("Morning report")];
+    if (first.length > 1) out.push(esc(first.slice(1).join(" · ")));
+    for (const ln of lines) {
+      if (!ln.trim()) continue;
+      if (/^\s+-\s/.test(ln)) {
+        const item = ln.replace(/^\s+-\s/, "").replace(/\s*\(countersign approve [^)]*\)/, "").replace(/\s+/g, " ").trim()
+          .replace(/\(([a-z_, ]+)\)\s*$/, (x, g) => "(" + g.split(",").map(k => (CHECK_NAMES[k.trim()] || k.trim().replaceAll("_", " ")).toLowerCase()).join(", ") + ")")
+          .replace(/^\[(.*?)\]/, (x, g) => "“" + g.trim() + "”");
+        out.push("• " + esc(item)); continue;
+      }
+      const m = ln.match(/^([^:\n]{3,48}):\s*(.*)$/);
+      if (m && !ln.startsWith("Model calls")) {
+        const value = m[2].replace(/(\d+) bill\(s\)/, (x, k) => `${k} bill${k === "1" ? "" : "s"}`), ic = (SECTION_ICONS.find(([k]) => m[1].startsWith(k)) || [0, ""])[1];
+        out.push("", (ic ? ic + " " : "") + B(m[1]) + (value ? " · " + esc(value) : ""));
+      } else out.push("", `<i>${esc(ln.trim())}</i>`);
+    }
+    return out.join("\n");
+  }
+  if (head === "Approval needed") {
+    const to = rest.indexOf(" to "), why = body.match(/needs your approval:\s*(.*?)\.?\s*$/m), pay = body.match(/^Payment (PAY-\d+):.*,\s+on (.+?)\.\s*$/m), code = body.match(/^Approval code:\s*(\S+)/m);
+    if (to > 0 && why && pay) { const reasons = why[1].split("; ").map(chatReason).filter(Boolean);
+      return ["🟡 " + B("Approval needed"), B(rest.slice(0, to)) + " to " + B(rest.slice(to + 4)), "",
+        reasons.length ? "The bill passed every check. It waits for you because:" : "The bill passed every check and waits for you.", ...reasons.map(r => "• " + esc(r)),
+        "", `Pays ${B(pay[2])}, to the account on file.`, `<code>${esc(pay[1])}</code>` + (code ? ` · code <code>${esc(code[1])}</code>` : "")].join("\n"); }
+  }
+  if (head === "Needs you") {
+    const who = body.match(/^Case C-\d+: message from (\S+) with subject \[(.*)\]\.\s*$/m), found = body.match(/^What the checks found:\s*(.*?)\.?\s*$/m);
+    if (who) { const out = ["⚠️ " + B(cap1(rest)), "From " + B(who[1]) + (kase ? " · case " + kase : "")];
+      if (who[2].trim()) out.push("“" + esc(who[2].replace(/\s+/g, " ").trim()) + "”");
+      if (found && found[1] && found[1] !== "see trace") { out.push("", B("What the checks found"));
+        for (const item of found[1].split(NEXT_CHECK)) { const k = item.indexOf(": "), name = k < 0 ? "" : item.slice(0, k);
+          out.push(k < 0 ? "• " + esc(item) : "• " + B(CHECK_NAMES[name] || cap1(name.replace(/^signal:/, "").replaceAll("_", " "))) + ": " + esc(item.slice(k + 2))); } }
+      if (body.includes(NOTHING_PAID)) out.push("", "✅ " + NOTHING_PAID);
+      return out.join("\n"); }
+  }
+  const icon1 = (CARD_ICONS.find(([k]) => title.startsWith(k)) || [0, "⚠️"])[1], out = [icon1 + " " + B(head)];
+  const about = rest && rest !== "case " + kase ? rest : "", context = (about ? [B(about)] : []).concat(kase ? ["case " + kase] : []);
+  if (context.length) out.push(context.join(" · "));
+  let said = body.split("\n").flatMap(para => para.split(/(?<=[.!?])\s+(?=[A-Z\[“"'])/)).map(t => t.trim()).filter(Boolean);
+  const paid = said.includes(NOTHING_PAID); said = said.filter(t => t !== NOTHING_PAID);
+  if (said.length) out.push("", esc(said[0]), ...said.slice(1).map(t => "• " + esc(t)));
+  if (paid) out.push("", "✅ " + NOTHING_PAID);
+  return out.join("\n");
+}
+
 /* ============ connections: what is plugged in, and the owner's phone ============ */
 const CONN_STEPS = {
   gmail:`<details><summary>How to connect it (5 minutes, free)</summary><ol><li>Make a Gmail account just for this. Don't use your personal one: the model reads whatever arrives.</li>
@@ -1542,13 +1606,12 @@ function renderConnections(){
     `<div class="never"><b>What a connection can't do.</b> Gmail is read-only and starts from now: it can't send, delete, or read your older mail. Telegram and the phone can press STOP, or approve the exact payment shown, and nothing else. Only one chat is ever linked; every other chat is ignored.</div>`);
 
   /* the phone shows the alerts this night really sent to the owner, newest at the bottom */
-  const strip = b => String(b).split("\n--\n")[0].split("\n").filter(l => !/^(Approve with|Approval code):/.test(l)).join("\n").trim();
   const moved = put("ph-chat", S.alerts.length ? S.alerts.slice(-6).map(a => {
       const pid = /^Approval needed/.test(a.subject) ? (a.body.match(/Payment (PAY-\d{4})/) || [])[1] : null, p = pid ? S.pay.get(pid) : null;
       const keys = (p ? (p.status === "awaiting_owner" ? `<span class="go">${icon("check")}Approve ${gbp(p.amount_pence)}</span>` : `<span class="done">${icon("check")}Approved</span>`) : "") +
-        (/^Possible payment fraud/.test(a.subject) ? `<span class="stop">${icon("stop")}STOP everything</span>` : "");
-      return `<div class="bub"><b>${esc(a.subject)}</b><p>${esc(strip(a.body))}</p><time>${mmss(a.ts)}</time></div>${keys ? `<div class="kb">${keys}</div>` : ""}`; }).join("")
-    : `<div class="bub"><b>Nothing to tell you yet</b><p>Alerts appear here as the night goes on: a payment to approve with one tap, a fraud that was stopped, and the morning report.</p></div>`);
+        (/^(Possible payment fraud|Needs you: (suspected fraud|impersonation|tampered document))/.test(a.subject) ? `<span class="stop">${icon("stop")}STOP everything</span>` : "");
+      return `<div class="bub"><div class="tgc">${chatCard(a.subject, a.body)}</div><time>${mmss(a.ts)}</time></div>${keys ? `<div class="kb">${keys}</div>` : ""}`; }).join("")
+    : `<div class="bub"><div class="tgc"><b>Nothing to tell you yet</b>\nAlerts appear here as the night goes on: a payment to approve with one tap, a fraud that was stopped, and the morning report.</div></div>`);
   if (moved) { const ch = $("ph-chat"); ch.scrollTop = ch.scrollHeight; }
   txt("ph-note", tg.state === "linked" ? "These are tonight's alerts. With your chat linked, they arrive on your phone as they happen."
     : "A preview built from tonight's real alerts. Link Telegram and they arrive on your phone, with the same buttons.");
