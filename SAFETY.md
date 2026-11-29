@@ -80,6 +80,7 @@ Nothing runs again until a human runs `countersign rearm`.
 
 **Measured:**
 - Pressed on the dashboard during the settlement window: £942.00 voided, done in 27 ms.
+- Pressed in the owner's Telegram chat, on a phone, with £942.00 pending at the bank: both transfers voided, done in 12.6 ms ([trace](traces/live-telegram-stop/trace.jsonl)).
 - The test presses it mid-settlement and asserts that nothing settles, nothing stays pending, and nothing later is sent ([`tests/test_demo_night.py`](tests/test_demo_night.py)).
 - **40 presses at seeded random moments** ([tests/kill-switch/RESULTS.md](tests/kill-switch/RESULTS.md), `uv run countersign killbench --presses 40 --write`, no key):
   - with transfers pending at the bank (20 presses), every one was voided in a median 81 ms (worst 141 ms): 40 transfers, £18,840;
@@ -120,7 +121,9 @@ Both are optional and off until their settings are in `.env`. Neither can move m
 - **Only Gmail's own verdict counts.** A sender can add a header saying their message passed authentication. Gmail stamps its real verdict at the top; the connector keeps that one header and deletes every other before the message reaches the checks. A test shows a forged "pass" beating the real "fail" without this.
 - **After STOP, no more mail is taken.**
 
-What this does not cover: an app password can do more than read (Google offers no narrower one for IMAP), so the limit is in our code, not in Google's permissions. Telegram can read the alerts and the approval codes that pass through it. And both connectors were tested against fakes of the services; see the README's limits.
+What this does not cover: an app password can do more than read (Google offers no narrower one for IMAP), so the limit is in our code, not in Google's permissions. Telegram can read the alerts and the approval codes that pass through it.
+
+Both connectors were tested against fakes first, then run against the real services on 30 Nov: a chat linked from a phone, an approval by one tap, a STOP by one tap that voided £942.00 pending at the bank, and one new message read from a real inbox. The two Telegram nights are in [`traces/live-telegram-approve`](traces/live-telegram-approve/trace.jsonl) and [`traces/live-telegram-stop`](traces/live-telegram-stop/trace.jsonl). The first live run also showed two things tests had not: alerts read as a wall of text in a chat (they are cards now), and an owner who pressed Start without the link saw nothing happen (the bot now says how linking works).
 
 ## Known gaps (honest)
 

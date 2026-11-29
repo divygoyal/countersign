@@ -99,6 +99,12 @@ Out of the box the agent's inbox is a sandbox SMTP server and its alerts go to a
 | **Telegram** alerts | Get a token from @BotFather, put it in `TELEGRAM_BOT_TOKEN`, start a run, press **Open Telegram** on the Connections page, then **Start** (no browser on that machine? add `--wait-for-telegram 300` and the link is printed in the terminal) | Send the owner's alerts to one chat, with two buttons: approve the exact payment shown, or STOP everything | Talk to any other chat; act on a button from an earlier run; send anything after STOP |
 | **Gmail** intake | A Gmail account made for this, an app password, `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD`, then `uv run countersign serve` | Copy new mail into the agent's inbox, where it is handled like any other message | Send, delete, mark or move mail (the mailbox is opened read-only); read what was there before it connected; trust a sender's own "authentication passed" header |
 
+**Run for real on 30 Nov**, from a GitHub runner, with a real bot, the owner's phone and a real mailbox ([the workflow](.github/workflows/live-connectors.yml)):
+- The owner linked their chat from the phone. Six alerts arrived per night, laid out as cards.
+- One tap on **Approve £6,200.00** approved exactly that payment; the trace records it as `owner (telegram)` ([trace](traces/live-telegram-approve/trace.jsonl)).
+- On a second night, with £942.00 pending at the bank, the owner pressed **STOP everything** in Telegram. Both transfers were voided and the stop took 12.6 ms ([trace](traces/live-telegram-stop/trace.jsonl)).
+- Gmail accepted a read-only sign-in, one new message was taken, and its alert reached Telegram. That run's trace is not in the repo, because it names the mailbox.
+
 Tokens and passwords stay in `.env`. The dashboard never asks for one and never shows one. Details and limits: [SAFETY.md](SAFETY.md#connectors-telegram-and-gmail).
 
 ### Models, keys and cost
@@ -159,7 +165,7 @@ Details: [AGENT.md](AGENT.md) (architecture, tools, permissions, models) and [SA
 - **A compromised real supplier mailbox** that sends a normal-looking invoice, with a matching order, unchanged bank details and a normal amount, will be paid. No accounts clerk can see that fraud. Per-supplier caps and amount checks limit the damage.
 - **Text PDFs only.** Scanned or photographed invoices (OCR) are not supported.
 - **The bank is a sandbox we built**, and so is the default mailbox (a real SMTP server on localhost). A real Gmail inbox can be connected for reading; replies still go to the sandbox outbox. No real bank or accounting system is connected.
-- **The Telegram and Gmail connectors were added on the last day.** They are covered by 26 tests against in-memory fakes of both services, and are off unless you set them up. The evaluations, the Trap Pack and the kill-switch benchmark never use them.
+- **The Telegram and Gmail connectors were added on the last day.** They are covered by 35 tests against fakes of both services, and were then run against the real ones (see Connections above). That live run happened on a GitHub runner, not on the developer's laptop: its company security software blocks both services, and the app now says so in plain words when a connection is refused. The connectors are off unless you set them up, and the evaluations, the Trap Pack and the kill-switch benchmark never use them.
 - **UK formats in English** only were tested.
 - **False alarms happen.** A security newsletter that quotes attack text, or a maintainer in a hurry, can be escalated to the owner. We accept that rather than teach the model to ignore quoted instructions, which an attacker would use as a wrapper.
 - **Every Trap Pack file is scored** against the answer key in [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md), with what we got wrong and the generic fix for each. Countersign does accounts payable: CSV and JSON exports, calendar invites, papers and code are filed, not analysed.
