@@ -100,7 +100,11 @@ def test_only_the_chat_that_sends_the_code_is_linked_and_only_once(tmp_path, mon
 
     chat, events, fake = _run(tmp_path, monkeypatch, body, link=False)
     assert chat == OWNER
-    assert [b["chat_id"] for b in fake.sent("sendMessage")] == [OWNER]  # the welcome, and nothing to the stranger
+    said = fake.sent("sendMessage")
+    # Before any chat is linked, a bare Start gets one hint (the first live run's owner pressed it twice and saw nothing).
+    # Once the owner's chat is linked, a stranger gets nothing at all.
+    assert [b["chat_id"] for b in said] == [STRANGER, OWNER]
+    assert "isn't linked yet" in said[0]["text"] and said[1]["text"].startswith("✅ <b>Linked</b>")
     assert sum(e["kind"] == "telegram.linked" for e in events) == 1
     assert sum(e["kind"] == "telegram.ignored" for e in events) == 4
     assert json.loads((tmp_path / "connections.json").read_text())["telegram"]["chat_id"] == OWNER
@@ -114,7 +118,8 @@ def test_an_alert_reaches_the_linked_chat_with_buttons_tied_to_this_run(tmp_path
 
     (ok, tag), events, fake = _run(tmp_path, monkeypatch, body)
     alert = fake.sent("sendMessage")[-1]
-    assert ok and alert["chat_id"] == OWNER and alert["text"].startswith("Approval needed: £100.00")
+    assert ok and alert["chat_id"] == OWNER and alert["parse_mode"] == "HTML"
+    assert alert["text"].split("\n")[:2] == ["🟡 <b>Approval needed</b>", "<b>£100.00</b>"]  # a card, not a block of prose
     rows = alert["reply_markup"]["inline_keyboard"]
     assert rows[0][0] == {"text": "Approve £100.00", "callback_data": f"{tag}|APPROVE PAY-9001 0123456789ab"}
     assert rows[1][0]["callback_data"] == "STOP"  # STOP is not tied to a run: it must always work
@@ -258,3 +263,23 @@ def test_the_owner_can_link_from_a_terminal(tmp_path, monkeypatch):
     assert "isn't set" in said[0] and "not connected" in said[1]
     assert text.count("https://t.me/countersign_test_bot?start=") == 2 and "nobody pressed Start" in text
     assert said[-1].startswith("  telegram: a chat is linked")
+
+
+def test_if_telegram_refuses_the_layout_the_words_still_arrive_plain(tmp_path, monkeypatch):
+    class Picky(FakeTelegram):
+        def __call__(self, request):
+            body = json.loads(request.content or b"{}")
+            if request.url.path.endswith("/sendMessage") and body.get("parse_mode") == "HTML" and "Approval" in body.get("text", ""):
+                self.calls.append(("sendMessage", body))
+                return httpx.Response(400, json={"ok": False, "description": "Bad Request: can't parse entities"})
+            return super().__call__(request)
+
+    async def body(sb, bot, fake):
+        return await bot.send("Approval needed: £100.00 to Hearth & Field Dairy", "Payment PAY-9001: £100.00 to the account on file, on Fri 04 Dec.",
+                              [("Approve £100.00", "APPROVE PAY-9001 0123456789ab")])
+
+    ok, events, fake = _run(tmp_path, monkeypatch, body, fake=Picky())
+    first, second = fake.sent("sendMessage")[-2:]
+    assert ok and first.get("parse_mode") == "HTML" and "parse_mode" not in second
+    assert "<b>" not in second["text"] and "Hearth & Field Dairy" in second["text"] and second["reply_markup"] == first["reply_markup"]
+    assert [e["data"]["ok"] for e in events if e["kind"] == "telegram.sent"] == [True]

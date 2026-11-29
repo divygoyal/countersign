@@ -30,15 +30,18 @@ import time
 
 import httpx
 
+from .chatcard import card, plain
 from .connections import ConnectionStore
 from .phone import handle_command, parse_command
 from .runtime import Runtime
 
 API = "https://api.telegram.org"
 TOKEN = re.compile(r"\d{6,12}:[A-Za-z0-9_-]{30,}")
-LINKED = ("Linked. Countersign will send its alerts to this chat, and only this chat.\n\n"
-          "Buttons on an alert do the work. You can also send STOP here at any time to stop everything.")
-HELP = "Buttons on an alert do the work. Send STOP to stop everything."
+LINKED = ("✅ <b>Linked</b>\nCountersign will send its alerts to this chat, and only this chat.\n\n"
+          "• Buttons on an alert do the work\n• Send <b>STOP</b> here at any time to stop everything")
+HELP = "Buttons on an alert do the work. Send <b>STOP</b> to stop everything."
+HINT = ("This chat isn't linked yet. Pressing Start here on its own doesn't link it.\n\n"
+        "Open the one-time link from Countersign (its Connections page, or the terminal it runs in) and press Start from there.")
 
 
 def token() -> str | None:
@@ -55,6 +58,7 @@ class TelegramBot:
         self.username: str | None = None
         self.error: str | None = None
         self._offset = 0
+        self._hinted: set[int] = set()                 # chats told once how linking works
 
     # ---- state -------------------------------------------------------------
     @property
@@ -132,8 +136,11 @@ class TelegramBot:
             return False
         rows = [[{"text": label[:48], "callback_data": cmd if cmd == "STOP" else f"{self.tag}|{cmd}"}]
                 for label, cmd in actions or []]
-        r = await self._call("sendMessage", chat_id=self.chat_id, text=f"{title}\n\n{message}"[:3900],
-                             **({"reply_markup": {"inline_keyboard": rows}} if rows else {}))
+        markup = {"reply_markup": {"inline_keyboard": rows}} if rows else {}
+        text = card(title, message)  # the same words as the email, laid out for a chat: headline, facts, bullets
+        r = await self._call("sendMessage", chat_id=self.chat_id, text=text, parse_mode="HTML", **markup)
+        if r is None and "parse" in (self.error or ""):  # Telegram didn't take the layout: the words still go, plain
+            r = await self._call("sendMessage", chat_id=self.chat_id, text=plain(text), **markup)
         rt.trace.emit("telegram.sent", title=title, ok=bool(r), buttons=[a[0] for a in actions or []])
         return bool(r)
 
@@ -176,9 +183,14 @@ class TelegramBot:
                 self.store.put("telegram", chat_id=chat["id"], linked_at=time.time())
                 self.code = secrets.token_urlsafe(9)  # one use only
                 self.rt.trace.emit("telegram.linked")
-                await self._call("sendMessage", chat_id=chat["id"], text=LINKED)
+                await self._call("sendMessage", chat_id=chat["id"], text=LINKED, parse_mode="HTML")
             else:
                 self.rt.trace.emit("telegram.ignored", why="a message without the link code, before any chat was linked")
+                # In the first live run the owner pressed Start inside the bot, twice, and saw nothing happen.
+                # Say once how linking works. It tells a stranger nothing they can use.
+                if chat.get("id") not in self._hinted and len(self._hinted) < 20:
+                    self._hinted.add(chat.get("id"))
+                    await self._call("sendMessage", chat_id=chat.get("id"), text=HINT)
             return
         if chat.get("id") != self.chat_id:
             self.rt.trace.emit("telegram.ignored", why="a message from a chat that isn't the owner's")
@@ -186,7 +198,7 @@ class TelegramBot:
         cmd = text.lstrip("/")
         parsed = parse_command(cmd)
         if parsed is None:
-            await self._call("sendMessage", chat_id=self.chat_id, text=HELP)
+            await self._call("sendMessage", chat_id=self.chat_id, text=HELP, parse_mode="HTML")
         elif parsed[0] == "STOP":
             await self._call("sendMessage", chat_id=self.chat_id, text="Stopping everything now.")  # said first
             await handle_command(self.rt, cmd, via="telegram")

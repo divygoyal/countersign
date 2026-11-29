@@ -71,5 +71,5 @@ async def notify_owner(rt: Runtime, subject: str, body: str, case_id: str | None
         await push(rt, subject, body[:900], priority="high" if urgent else "default",
                    tags=["rotating_light"] if urgent else ["moneybag"], actions=actions)
         if rt.telegram is not None:
-            await rt.telegram.send(subject, body[:900], actions)
+            await rt.telegram.send(subject, body, actions)
     return sent
