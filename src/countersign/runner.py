@@ -47,6 +47,13 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
+def _cant_import(mod: str, error: ImportError) -> str:
+    from .envcheck import why_not_importable
+
+    what, fix = why_not_importable(mod, error)
+    return f"The model can't start: {what}.\nFix: {fix}. (`uv run countersign doctor` checks this.)"
+
+
 def make_provider(name: str, replay: str | None):
     if name == "auto":
         name = "anthropic" if os.environ.get("ANTHROPIC_API_KEY") else (
@@ -54,10 +61,16 @@ def make_provider(name: str, replay: str | None):
     if name == "anthropic":
         if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
             raise SystemExit("--model anthropic needs ANTHROPIC_API_KEY (in .env or the environment)")
-        from .llm.anthropic_provider import AnthropicProvider
+        try:
+            from .llm.anthropic_provider import AnthropicProvider
+        except ImportError as e:
+            raise SystemExit(_cant_import("anthropic", e)) from None
         return AnthropicProvider()
     if name in ("openai", "groq"):
-        from .llm.openai_compat import OpenAICompatProvider
+        try:
+            from .llm.openai_compat import OpenAICompatProvider
+        except ImportError as e:
+            raise SystemExit(_cant_import("openai", e)) from None
         return OpenAICompatProvider()
     if name == "replay":
         from .llm.replay import ReplayProvider

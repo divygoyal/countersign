@@ -101,8 +101,10 @@ def cmd_doctor(a: argparse.Namespace) -> int:
         try:
             __import__(mod)
             line(True, f"{mod} installed")
-        except ImportError:
-            line(False, f"{mod} missing", "run: uv sync")
+        except ImportError as e:
+            from .envcheck import why_not_importable
+
+            line(False, *why_not_importable(mod, e))
     with socket.socket() as s:
         free = s.connect_ex(("127.0.0.1", 8100)) != 0
     line(free, "port 8100 free for the dashboard", "optional: another free port is used automatically")
