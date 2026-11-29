@@ -72,3 +72,27 @@ def test_never_appends_a_second_run(tmp_path):
     p = _make(tmp_path)
     with pytest.raises(FileExistsError):
         Trace(p, "run-2")
+
+
+def test_a_late_subscriber_with_backfill_gets_every_event_once_as_written(tmp_path):
+    """The dashboard starts after run.start is written. It must still get that event with its
+    timestamp and hash (the page's clock and its replay are built from them), and nothing twice."""
+    p = tmp_path / "run.jsonl"
+    t = Trace(p, "run-1", {"model": "test"})
+    t.emit("step", i=0)
+    seen: list[dict] = []
+    t.subscribe(seen.append, backfill=True)
+    t.emit("step", i=1)
+    t.close(ok=True)
+    assert seen == read_events(p)
+    assert seen[0]["kind"] == "run.start" and isinstance(seen[0]["ts"], float) and seen[0]["hash"]
+
+
+def test_a_plain_subscriber_gets_only_what_comes_after(tmp_path):
+    p = tmp_path / "run.jsonl"
+    t = Trace(p, "run-1", {"model": "test"})
+    seen: list[dict] = []
+    t.subscribe(seen.append)
+    t.emit("step", i=0)
+    t.close(ok=True)
+    assert [e["kind"] for e in seen] == ["step", "run.end"]

@@ -65,9 +65,21 @@ class Trace:
         self._subscribers: list[Callable[[dict], None]] = []
         self.emit("run.start", **(meta or {}))
 
-    def subscribe(self, fn: Callable[[dict], None]) -> None:
-        """Live monitoring hook (the dashboard's event stream)."""
-        self._subscribers.append(fn)
+    def subscribe(self, fn: Callable[[dict], None], *, backfill: bool = False) -> None:
+        """Live monitoring hook (the dashboard's event stream).
+
+        With ``backfill`` the subscriber first gets every event already written, as written
+        (timestamp and hash included), so a viewer that starts after ``run.start`` still sees
+        the whole run, each event exactly once.
+        """
+        with self._lock:
+            if backfill:
+                for event in read_events(self.path):
+                    try:
+                        fn(event)
+                    except Exception:  # a broken viewer must never stop the agent
+                        pass
+            self._subscribers.append(fn)
 
     def emit(self, kind: str, /, **data: Any) -> dict:
         with self._lock:
@@ -85,7 +97,8 @@ class Trace:
             self._fh.flush()
             os.fsync(self._fh.fileno())
             self._prev = event["hash"]
-        for fn in list(self._subscribers):
+            subscribers = list(self._subscribers)  # taken under the lock: a backfilled subscriber never gets an event twice
+        for fn in subscribers:
             try:
                 fn(event)
             except Exception:  # a broken viewer must never stop the agent

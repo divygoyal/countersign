@@ -41,16 +41,6 @@ ALLOWED_HOSTS = {"127.0.0.1", "localhost", "api.anthropic.com", "api.groq.com", 
                  "openrouter.ai", "api.keenable.ai", "treg.to", "ntfy.sh"}
 
 
-def trace_meta(trace: Trace, run_dir: Path) -> dict:
-    """The run.start event's data, for viewers that join after it was written."""
-    from .trace import read_events
-
-    try:
-        return read_events(run_dir / "trace.jsonl")[0]["data"]
-    except (IndexError, OSError):
-        return {}
-
-
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -162,9 +152,7 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
         from .payrun import approve
 
         hub = Hub()
-        for ev in [{"seq": 1, "kind": "run.start", "data": {**trace_meta(trace, run_dir)}, "hash": trace.head}]:
-            hub.publish(ev)
-        trace.subscribe(hub.publish)
+        trace.subscribe(hub.publish, backfill=True)  # run.start is already written; the page needs it as written
 
         async def inject(b) -> None:  # "Attack it yourself": the judge's email goes in over SMTP like any other
             from email.message import EmailMessage
