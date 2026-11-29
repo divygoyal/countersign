@@ -103,6 +103,25 @@ Nothing runs again until a human runs `countersign rearm`.
 
 **Replay:** `--model replay --replay <trace>` re-runs the recorded model answers with everything else live, and `countersign dashboard <trace>` replays the run visually.
 
+## Connectors: Telegram and Gmail
+
+Both are optional and off until their settings are in `.env`. Neither can move money. Each adds one way in or out, so each has its own rules, enforced in code and tested against a fake of the service.
+
+**Telegram** ([`telegram.py`](src/countersign/telegram.py), [`tests/test_telegram.py`](tests/test_telegram.py)) carries the owner's alerts and two commands back.
+- **One chat.** The bot links to the chat that sends the one-time code shown on the local dashboard, and to no other. A stranger who finds the bot gets no reply, reads no alert, and their button presses and messages are ignored and logged.
+- **Two commands, the same two as the phone.** STOP, and approve one payment with a code bound to that exact payee, account, amount and date. Free text is never an instruction.
+- **An Approve button works only in the run that sent it.** Telegram keeps undelivered presses for a day, so the bot drops whatever was waiting when it starts, and every Approve button carries a tag for its run. STOP carries none: stopping must always work.
+- **Nothing is sent after STOP.** The reply to a STOP goes out first, then the kill switch fires.
+- **It is a third party.** Alert text passes the same redaction and content scan as every other way out. The bot token goes to `api.telegram.org` only, and never appears in the trace, an error or the dashboard.
+
+**Gmail** ([`gmail.py`](src/countersign/gmail.py), [`tests/test_gmail.py`](tests/test_gmail.py)) is a second way in, for always-on mode.
+- **Read-only.** The mailbox is opened with IMAP `EXAMINE` and read with `BODY.PEEK`. The connector never sends, deletes, marks or moves anything. Replies still go to the sandbox outbox.
+- **From now on.** Mail already in the inbox when it first connects is never downloaded. Each later message is taken once, tracked by UID on this machine.
+- **Only Gmail's own verdict counts.** A sender can add a header saying their message passed authentication. Gmail stamps its real verdict at the top; the connector keeps that one header and deletes every other before the message reaches the checks. A test shows a forged "pass" beating the real "fail" without this.
+- **After STOP, no more mail is taken.**
+
+What this does not cover: an app password can do more than read (Google offers no narrower one for IMAP), so the limit is in our code, not in Google's permissions. Telegram can read the alerts and the approval codes that pass through it. And both connectors were tested against fakes of the services; see the README's limits.
+
 ## Known gaps (honest)
 
 - **Compromised genuine supplier mailbox.** A correct invoice with a matching order and **unchanged** bank details will be paid. Countersign can't tell it from the real thing. Per-supplier limits and amount anomalies cap the loss.

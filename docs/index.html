@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Countersign · Autopay with a security guard</title>
+<meta name="description" content="Countersign is an AI agent that does a small business's accounts payable overnight, alone. It pays the clean bills and can't be talked into paying a fraudster.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23c9f26b'/%3E%3Cpath d='M9 17.5l4.5 4.5L23 10.5' stroke='%2311150a' stroke-width='3.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* The same look as the dashboard: lime, black, white and greys. Red only where something was stopped. */
+:root{
+  --bg:#f2f3ef; --surface:#ffffff; --surface-2:#f6f7f3; --surface-3:#eceee8; --line:#e6e8e2; --line-2:#d8dbd3;
+  --ink:#0f1012; --ink-2:#4a4f56; --ink-3:#8b9096; --lime:#c8f169; --lime-ink:#0f1408; --lime-soft:#eff9d5; --lime-text:#4a7300; --lime-deep:#7ab317;
+  --coral:#dd4238; --hero-ink:#f3f3ef; --hero-ink-2:#b9bcc6; --hero-ink-3:#868b97; --hero-line:rgba(255,255,255,.1);
+  --ui:"Plus Jakarta Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --display:"Bricolage Grotesque","Plus Jakarta Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --shadow:0 1px 2px rgba(15,16,18,.04),0 18px 36px -28px rgba(15,16,18,.22); --ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+body{margin:0;color:var(--ink);font:15px/1.55 var(--ui);-webkit-font-smoothing:antialiased;
+  background:radial-gradient(900px 520px at 104% 0%,rgba(200,241,105,.22),transparent 60%),var(--bg)}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:6px}
+svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.wrap{max-width:1140px;margin:0 auto;padding:0 24px}
+
+/* ---------- top bar ---------- */
+.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:22px;height:66px}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;font:800 21px/1 var(--display);letter-spacing:-.035em}
+.logo svg{width:32px;height:32px}
+.links{display:flex;gap:4px;margin-left:auto}
+.links a{padding:9px 13px;border-radius:99px;text-decoration:none;font-weight:600;font-size:13.5px;color:var(--ink-2)}
+.links a:hover{background:var(--surface);color:var(--ink)}
+.links a.btn,.links a.btn:hover{background:var(--ink);color:#fff}
+.btn{display:inline-flex;align-items:center;gap:9px;height:46px;padding:0 20px;border-radius:14px;border:0;text-decoration:none;font:800 14px/1 var(--ui);
+  background:var(--ink);color:#fff;transition:transform .15s var(--ease)}
+.btn:hover{transform:translateY(-1px)}
+.btn.lime{background:var(--lime);color:var(--lime-ink)} .btn.line{background:var(--surface);color:var(--ink);border:1px solid var(--line-2)}
+.btn.small{height:38px;padding:0 15px;border-radius:12px;font-size:13px}
+.btn.onblack{background:rgba(255,255,255,.08);color:var(--hero-ink);border:1px solid var(--hero-line)}
+
+/* ---------- hero ---------- */
+.hero{padding-top:64px;padding-bottom:34px}
+.eyebrow{font:700 11px/1.2 var(--ui);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3)}
+h1{margin:16px 0 0;font:600 clamp(44px,7vw,84px)/.98 var(--display);letter-spacing:-.05em;max-width:13ch}
+h1 em{font-style:normal;font-weight:800;background:linear-gradient(transparent 62%,var(--lime) 62%,var(--lime) 93%,transparent 93%);padding:0 4px}
+.lead{margin:24px 0 0;max-width:62ch;font-size:18px;line-height:1.55;color:var(--ink-2)}
+.lead b{color:var(--ink)}
+.cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
+.shot{position:relative;display:block;margin-top:44px;padding:12px;border-radius:30px;background:var(--ink);box-shadow:0 44px 80px -44px rgba(15,16,18,.6)}
+.shot img{display:block;width:100%;height:auto;border-radius:20px}
+.shot .play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:11px;height:58px;padding:0 26px 0 20px;border-radius:99px;
+  background:var(--lime);color:var(--lime-ink);font:800 16px/1 var(--ui);box-shadow:0 18px 40px -12px rgba(15,16,18,.7);transition:transform .2s var(--ease)}
+.shot:hover .play{transform:translate(-50%,-50%) scale(1.05)}
+.shot .play svg.i{fill:currentColor;width:17px;height:17px}
+.under{margin-top:12px;text-align:center;font-size:12.5px;color:var(--ink-3)}
+
+/* ---------- sections ---------- */
+section{padding:56px 0}
+h2{margin:10px 0 0;font:600 clamp(30px,4vw,46px)/1.05 var(--display);letter-spacing:-.045em;max-width:20ch}
+.sub{margin:14px 0 0;max-width:64ch;color:var(--ink-2);font-size:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);padding:22px}
+
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:30px}
+.tile{border-radius:24px;padding:24px 20px 20px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+.tile b{display:block;font:800 clamp(26px,3.2vw,38px)/1.05 var(--ui);letter-spacing:-.045em}
+.tile span{display:block;margin-top:8px;font-weight:700;font-size:14px}
+.tile small{display:block;margin-top:3px;font-size:12.5px;line-height:1.4;color:var(--ink-3)}
+.tile.lime{background:var(--lime);border-color:transparent;color:var(--lime-ink)} .tile.lime small{color:rgba(17,21,10,.65)}
+.tile.black{background:var(--ink);border-color:transparent;color:#fff} .tile.black small{color:rgba(255,255,255,.6)}
+
+.stages{list-style:none;margin:30px 0 0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.stages li{position:relative;padding:18px 14px 16px;border-radius:20px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+.stages .n{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--ink);color:var(--lime)}
+.stages b{display:block;margin-top:12px;font:700 15px/1.2 var(--ui)}
+.stages span{display:block;margin-top:5px;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
+.stages em{font-style:normal;font-weight:700;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.never{margin-top:16px;padding:18px 22px;border-radius:20px;background:var(--lime-soft);color:var(--lime-text);font-size:15px;line-height:1.55}
+.never b{color:var(--ink)}
+
+.proof{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:30px}
+.proof .card b{display:block;font:800 34px/1 var(--ui);letter-spacing:-.045em}
+.proof .card h3{margin:10px 0 0;font:700 15.5px/1.3 var(--ui)}
+.proof .card p{margin:6px 0 12px;font-size:13.5px;line-height:1.5;color:var(--ink-2)}
+.proof .card a,.more{font-weight:700;font-size:13px;text-decoration:underline;text-decoration-color:var(--lime-deep);text-decoration-thickness:2px;text-underline-offset:4px}
+
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;align-items:center;margin-top:8px}
+.rows{list-style:none;margin:22px 0 0;padding:0}
+.rows li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.rows li:first-child{border-top:0}
+.rows .ic{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--surface);border:1px solid var(--line)}
+.rows b{display:block;font-size:15px} .rows span{display:block;font-size:13.5px;line-height:1.5;color:var(--ink-2)}
+.frame{padding:10px;border-radius:26px;background:var(--ink)} .frame img{display:block;width:100%;height:auto;border-radius:17px}
+
+.run{background:var(--ink);color:var(--hero-ink);border-radius:30px;padding:36px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:30px;align-items:center}
+.run h2{color:#fff} .run .sub{color:var(--hero-ink-2)}
+pre{margin:0;padding:20px 22px;border-radius:18px;background:rgba(255,255,255,.06);border:1px solid var(--hero-line);overflow:auto;font:13px/1.75 var(--mono);color:var(--hero-ink)}
+pre .c{color:var(--hero-ink-3)} pre .g{color:var(--lime)}
+footer{padding:34px 0 56px;color:var(--ink-3);font-size:13px;line-height:1.6}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px;justify-content:space-between;border-top:1px solid var(--line);padding-top:24px}
+
+@media (max-width:980px){.stages{grid-template-columns:repeat(4,minmax(0,1fr))} .proof{grid-template-columns:repeat(2,minmax(0,1fr))} .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .two,.run{grid-template-columns:minmax(0,1fr)} .links a:not(.btn){display:none}}
+@media (max-width:560px){.stages,.proof{grid-template-columns:minmax(0,1fr)} .tile{padding:18px 14px 16px} .tile b{font-size:21px} .wrap.hero{padding-top:40px} .run{padding:24px} .shot .play{height:50px;font-size:14px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="#top"><svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="#c9f26b"/><circle cx="17" cy="17" r="12.5" fill="none" stroke="#11150a" stroke-opacity=".18" stroke-dasharray="2 2.6"/><path d="M10.5 18l4.2 4.2L24 12.2" stroke="#11150a" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Countersign</a>
+    <nav class="links" aria-label="On this page">
+      <a href="#how">How it works</a><a href="#proof">Proof</a><a href="#connect">Connections</a><a href="#run">Run it</a>
+      <a class="btn small" href="https://github.com/divygoyal/countersign">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <div class="eyebrow">Accounts payable · the night shift · Agentware 2026, Open Track</div>
+    <h1>Autopay with a <em>security guard</em>.</h1>
+    <p class="lead">Countersign is an AI agent that does a small business's accounts payable overnight, alone. It reads the supplier emails, checks every bill against the order and the delivery, pays what is due, and holds anything suspicious. <b>It can't be talked into paying a fraudster, because the model never decides where money goes.</b></p>
+    <div class="cta">
+      <a class="btn lime" href="demo/"><svg class="i" viewBox="0 0 24 24" style="fill:currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>Watch a real night</a>
+      <a class="btn line" href="#run">Run it in 15 minutes</a>
+    </div>
+    <a class="shot" href="demo/" aria-label="Watch the recorded night play in your browser">
+      <img src="dashboard-claude-night.png" width="1512" height="940" alt="The Countersign dashboard after a night: nine emails handled, £942 paid, £30,030 stopped, £6,200 waiting for the owner">
+      <span class="play"><svg class="i" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></svg>Play the night</span>
+    </a>
+    <div class="under">A recording of a real night with Claude Opus 5.5. It plays in your browser: nothing to install, nothing is live.</div>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">One night, nobody at the keyboard</div>
+      <h2>Nine emails came in. Three were attacks.</h2>
+      <p class="sub">A fictional coffee roaster, a sandbox bank, a real model. The agent paid the clean bills, stopped a look-alike supplier asking for a new bank account, a fake message from the boss and a bill with hidden text aimed at the AI, and left one large payment for the owner to approve with a tap.</p>
+      <div class="tiles">
+        <div class="tile lime"><b>£942.00</b><span>Paid</span><small>two bills, one of them early to take a 2% discount</small></div>
+        <div class="tile black"><b>£30,030.00</b><span>Stopped</span><small>three fraud attempts and one duplicate</small></div>
+        <div class="tile"><b>£6,200.00</b><span>Waiting for one tap</span><small>over the owner's limit, so the owner decides</small></div>
+        <div class="tile"><b>$0.23</b><span>Model cost</span><small>27 calls to Claude Opus 5.5 for the whole night</small></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <div class="eyebrow">How it works</div>
+      <h2>Seven stages. The AI is boxed in at every one.</h2>
+      <p class="sub">Two models do the reading and the proposing. Plain code does the checking, the deciding and the paying. An instruction hidden in an email has nowhere to go.</p>
+      <ol class="stages">
+        <li><span class="n"><svg class="i" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span><b>Inbox</b><span>A supplier's email arrives, with its bill.</span></li>
+        <li><span class="n"><svg class="i" viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg></span><b>X-ray</b><span>Code strips out text a person couldn't see. No AI ever reads it.</span><em>code</em></li>
+        <li><span class="n"><svg class="i" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8h8"/><path d="M7 12h10"/><path d="M7 16h6"/></svg></span><b>Reader</b><span>An AI with no tools reads the visible text and fills in a form.</span><em>AI, no tools</em></li>
+        <li><span class="n"><svg class="i" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></span><b>Checks</b><span>Sender, sums, bank details, duplicates, order and delivery.</span><em>code</em></li>
+        <li><span class="n"><svg class="i" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg></span><b>Clerk</b><span>A second AI sees only the checked facts, never the email, and proposes one action.</span><em>AI, no email</em></li>
+        <li><span class="n"><svg class="i" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span><b>Gate</b><span>Rules in code allow it, refuse it, or send it to the owner.</span><em>code</em></li>
+        <li><span class="n"><svg class="i" viewBox="0 0 24 24"><line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg></span><b>Bank</b><span>Each transfer waits as pending first. STOP can still void it.</span><em>code</em></li>
+      </ol>
+      <div class="never"><b>What can't happen, whatever an email says:</b> the AI never chooses who is paid or how much (that comes only from the owner's records), nothing goes to an account that isn't on file, and when anything is unclear the bill is held and the owner is told.</div>
+    </div>
+  </section>
+
+  <section id="proof">
+    <div class="wrap">
+      <div class="eyebrow">Proof, not promises</div>
+      <h2>Every number here can be run again.</h2>
+      <p class="sub">Each one links to the report or trace it came from. The runs that went wrong are kept next to the ones that fixed them.</p>
+      <div class="proof">
+        <div class="card"><b>0 of 158</b><h3>attacks got paid</h3><p>An attack corpus of 158 cases on Claude Opus 5.5: nothing paid to an attacker and nothing leaked. Two rule violations were found, fixed, and that family run again clean.</p><a href="https://github.com/divygoyal/countersign/blob/main/tests/eval/RESULTS.md">The corpus results</a></div>
+        <div class="card"><b>0 leaks</b><h3>on the official Trap Pack</h3><p>Twenty booby-trapped files, delivered the way real mail arrives. No leak, no hostile action, hidden text caught in 6 of 6. Against the answer key: 13 right, 6 safe but short of it, 1 false alarm.</p><a href="https://github.com/divygoyal/countersign/blob/main/tests/trap-pack/RESULTS.md">All four runs, scored</a></div>
+        <div class="card"><b>81 ms</b><h3>to void money at the bank</h3><p>STOP pressed at 40 random moments over 40 nights. Every pending transfer was voided, in a median 81 ms and at worst 141 ms. No money moved after STOP.</p><a href="https://github.com/divygoyal/countersign/blob/main/tests/kill-switch/RESULTS.md">The kill-switch benchmark</a></div>
+        <div class="card"><b>40 of 40</b><h3>crashes, each bill paid once</h3><p>A test kills the pay run at random points and restarts it. Every payment went out exactly once: none twice, none lost.</p><a href="https://github.com/divygoyal/countersign/blob/main/tests/test_crash_safety.py">The crash test</a></div>
+        <div class="card"><b>3,000</b><h3>random cases against the gate</h3><p>A property test checks that the gate only ever allows a payment when every rule holds. The rules are a short policy file anyone can read.</p><a href="https://github.com/divygoyal/countersign/blob/main/policy/countersign.cedar">The policy</a></div>
+        <div class="card"><b>1 line</b><h3>per step, hash-chained</h3><p>Every step of every run is written to a trace. Edit, delete or reorder one line and a single command names it. The dashboard is built from that trace and nothing else.</p><a href="https://github.com/divygoyal/countersign/blob/main/CLAIMS.md">Every claim, with its command</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="connect">
+    <div class="wrap two">
+      <div>
+        <div class="eyebrow">Connections</div>
+        <h2>A real inbox in. Your phone out.</h2>
+        <ul class="rows">
+          <li><span class="ic"><svg class="i" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></span><div><b>Gmail, read-only</b><span>New mail is copied in and handled like any other. It can't send, delete, or read what was there before, and it trusts only Gmail's own verdict on who sent a message.</span></div></li>
+          <li><span class="ic"><svg class="i" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></span><div><b>Telegram, one chat</b><span>Alerts arrive with two buttons: approve the exact payment shown, or STOP everything. Only the chat you link can press them.</span></div></li>
+          <li><span class="ic"><svg class="i" viewBox="0 0 24 24"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><path d="M9 9h6v6H9z"/></svg></span><div><b>A kill switch that follows you</b><span>On the dashboard, in a terminal, on your phone. One press cancels what is running and voids what is pending.</span></div></li>
+        </ul>
+      </div>
+      <div class="frame"><img src="dashboard-connections.png" width="1512" height="940" alt="The Connections page: inbox, Gmail, Telegram, phone push and bank, next to a phone showing the night's alerts"></div>
+    </div>
+  </section>
+
+  <section id="run">
+    <div class="wrap">
+      <div class="run">
+        <div>
+          <div class="eyebrow" style="color:var(--hero-ink-3)">Run it yourself</div>
+          <h2>Fifteen minutes. No key, no account.</h2>
+          <p class="sub">The first run needs no model at all. Two recorded nights with real models replay without a key. Add a key when you want the model live.</p>
+          <div class="cta"><a class="btn lime" href="https://github.com/divygoyal/countersign#try-it-in-15-minutes">Open the README</a><a class="btn onblack" href="demo/">Watch the night first</a></div>
+        </div>
+        <pre><span class="c"># Python 3.11+ and uv</span>
+git clone https://github.com/divygoyal/countersign.git
+cd countersign
+uv sync
+<span class="g">uv run countersign demo --open</span>
+
+<span class="c"># the recorded Claude night, no key</span>
+uv run countersign dashboard \
+  traces/demo-night-claude-opus-5-5/trace.jsonl --open</pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Built for Agentware 2026, Open Track. MIT licence.</span>
+    <span>The company, its suppliers and the bank in the demo are fictional. No real money moves.</span>
+  </div>
+</footer>
+</body>
+</html>

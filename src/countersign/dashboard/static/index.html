@@ -366,6 +366,57 @@ button.hcase{cursor:pointer;transition:background .2s,border-color .2s} button.h
 .more{display:flex;justify-content:center;padding:10px 0 4px}
 .more button{border:1px solid var(--line-2);background:var(--surface-2);border-radius:99px;padding:8px 16px;font:700 12px/1 var(--font-ui);color:var(--ink)}
 
+/* ---------- connections: where mail comes in, where alerts reach the owner ---------- */
+#connections{container-type:inline-size}
+.conn{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:24px;align-items:start}
+.crow{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
+.crow:first-child{border-top:0;padding-top:2px}
+.ci{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:var(--surface-3);color:var(--ink)}
+.ci svg.i{width:19px;height:19px}
+.cn b{display:block;font:700 14px/1.3 var(--font-ui);letter-spacing:-.01em}
+.cn span{display:block;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
+.cmore{grid-column:2/4;font-size:12.5px;line-height:1.5;color:var(--ink-2)}
+.cmore summary{cursor:pointer;font-weight:700;color:var(--ink);text-decoration:underline;text-decoration-color:var(--lime-deep);text-decoration-thickness:2px;text-underline-offset:4px}
+.cmore ol{margin:8px 0 2px;padding-left:18px} .cmore li{padding:2px 0}
+.cmore code{padding:1px 5px;border-radius:5px;background:var(--surface-3);color:var(--ink);font-size:11.5px}
+.cmore .bad{color:var(--coral-text);font-weight:600}
+.cact{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.cbtn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:99px;border:1px solid var(--line-2);background:var(--surface-2);
+  font:700 12px/1 var(--font-ui);color:var(--ink);text-decoration:none}
+.cbtn.primary{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.cbtn svg.i{width:14px;height:14px} .cbtn:disabled{opacity:.5;cursor:default}
+/* the owner's phone: a preview of the alerts, built from the night's own events */
+.phone{width:292px;margin:0 auto;padding:10px;border-radius:46px;background:#0f1012;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 30px 50px -28px rgba(15,16,18,.6)}
+.ph-screen{position:relative;height:556px;border-radius:37px;overflow:hidden;display:flex;flex-direction:column;background:var(--surface-2)}
+.ph-island{position:absolute;top:9px;left:50%;width:84px;height:24px;margin-left:-42px;border-radius:99px;background:#0f1012;z-index:2}
+.ph-bar{display:flex;justify-content:space-between;align-items:center;padding:15px 30px 7px;font:700 12px/1 var(--font-ui);color:var(--ink);background:var(--surface)}
+.ph-bar i{display:block;width:21px;height:10px;border-radius:3.5px;border:1.5px solid var(--ink);padding:1px}
+.ph-bar i::after{content:"";display:block;width:70%;height:100%;border-radius:1.5px;background:var(--ink)}
+.ph-head{display:flex;align-items:center;gap:9px;padding:7px 14px 10px;background:var(--surface);border-bottom:1px solid var(--line)}
+.ph-head .seal{width:30px;height:30px;flex:none}
+.ph-head b{display:block;font:700 13.5px/1.2 var(--font-ui)} .ph-head small{display:block;font-size:11px;color:var(--ink-3)}
+.ph-head svg.i{width:18px;height:18px;color:var(--ink-3)}
+.ph-chat{flex:1;overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:10px;scrollbar-width:none}
+.ph-chat::-webkit-scrollbar{display:none}
+.bub{align-self:flex-start;max-width:93%;padding:9px 11px 7px;border-radius:15px 15px 15px 5px;background:var(--surface);border:1px solid var(--line);
+  font-size:12px;line-height:1.42;color:var(--ink-2)}
+.bub b{display:block;margin-bottom:3px;font:700 12.5px/1.3 var(--font-ui);color:var(--ink)}
+.bub p{margin:0;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}
+.bub time{display:block;margin-top:3px;text-align:right;font-size:10px;color:var(--ink-3)}
+.kb{align-self:flex-start;width:93%;display:flex;flex-direction:column;gap:5px;margin-top:-5px}
+.kb span{display:flex;justify-content:center;align-items:center;gap:6px;height:32px;border-radius:10px;background:var(--surface-3);border:1px solid var(--line-2);
+  font:700 12px/1 var(--font-ui);color:var(--ink)}
+.kb span svg.i{width:13px;height:13px;stroke-width:2.4}
+.kb .go{background:var(--lime);border-color:transparent;color:var(--lime-ink)} .kb .stop{background:var(--coral);border-color:transparent;color:#fff}
+.kb .stop svg.i{fill:currentColor} .kb .done{background:var(--lime-soft);border-color:transparent;color:var(--lime-text)}
+.ph-in{display:flex;align-items:center;gap:8px;margin:0 10px 12px;padding:0 12px;height:36px;border-radius:99px;background:var(--surface);border:1px solid var(--line);
+  font-size:12px;color:var(--ink-3)}
+.ph-in span:first-child{flex:1} .ph-in svg.i{width:15px;height:15px}
+.ph-note{margin:12px auto 0;max-width:270px;text-align:center;font-size:11.5px;line-height:1.45;color:var(--ink-3)}
+/* shown only in the hosted copy, where the night is a recording */
+.demo-note{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:12px 16px;border-radius:var(--r-lg);background:var(--lime-soft);color:var(--lime-text);font-size:13px;line-height:1.45}
+.demo-note b{color:var(--ink)} .demo-note a{margin-left:auto;font-weight:700;color:var(--ink);text-decoration:underline;text-decoration-color:var(--lime-deep);text-decoration-thickness:2px;text-underline-offset:4px}
+
 /* ---------- rail ---------- */
 .owner{text-align:center;padding:22px 20px}
 .avatar{position:relative;width:104px;height:104px;margin:2px auto 12px}
@@ -567,7 +618,7 @@ details.mail pre{margin:8px 0 2px 14px;padding:10px 12px;border-radius:12px;back
 .fab svg.i{width:15px;height:15px;fill:currentColor}
 
 /* ---------- responsive ---------- */
-@container (max-width:720px){.tbl .c-jr,.tbl .jrc{display:none} .jkey{display:none}}
+@container (max-width:720px){.tbl .c-jr,.tbl .jrc{display:none} .jkey{display:none} .conn{grid-template-columns:minmax(0,1fr)}}
 @container (max-width:560px){
   .qrow{grid-template-columns:42px minmax(0,1fr);row-gap:8px} .qr{grid-column:2;flex-direction:row;align-items:center;justify-content:space-between} .rbtn{display:none}
   .tbl .c-st,.tbl .stc,.tbl .c-go,.tbl .go{display:none} .c-amt{width:142px} .tbl td.money,.tbl th.c-amt{padding-right:18px} .money .mst{display:inline-block;white-space:nowrap}
@@ -604,6 +655,7 @@ details.mail pre{margin:8px 0 2px 14px;padding:10px 12px;border-radius:12px;back
       <a href="#overview" class="on" data-sec="overview"><span data-icon="grid"></span><span class="nl">Overview</span></a>
       <a href="#queue" data-sec="queue"><span data-icon="hand"></span><span class="nl">Action queue</span><span class="tag" id="n-queue" hidden></span></a>
       <a href="#invoices" data-sec="invoices"><span data-icon="list"></span><span class="nl">Invoices</span></a>
+      <a href="#connections" data-sec="connections"><span data-icon="plug"></span><span class="nl">Connections</span></a>
       <a href="#safety" data-sec="safety"><span data-icon="octagon"></span><span class="nl">Kill switch</span></a>
       <a href="#audit" data-sec="audit"><span data-icon="chain"></span><span class="nl">Audit trail</span></a>
       <a href="#attack" data-sec="attack" id="nav-attack" hidden><span data-icon="zap"></span><span class="nl">Attack it yourself</span></a>
@@ -633,6 +685,7 @@ details.mail pre{margin:8px 0 2px 14px;padding:10px 12px;border-radius:12px;back
     </header>
 
     <div class="kbanner" id="kbanner"></div>
+    <div class="demo-note" id="demo-note" hidden></div>
 
     <section class="card hero reveal" id="overview" style="--d:1">
       <div class="hero-top">
@@ -681,6 +734,27 @@ details.mail pre{margin:8px 0 2px 14px;padding:10px 12px;border-radius:12px;back
         <span><span class="jr"><i class="warn"></i></span>flagged</span><span><span class="jr"><i class="later"></i></span>scheduled</span>
         <span><span class="jr"><i class="wait"></i></span>not reached</span><span class="grow"></span>
         <span>Inbox · X-ray · Reader · Checks · Clerk · Gate · Bank</span>
+      </div>
+    </section>
+
+    <section class="card reveal" id="connections" style="--d:5">
+      <div class="card-h"><h2>Connections</h2><span class="sub">where mail comes in, and where alerts reach you</span></div>
+      <div class="conn">
+        <div class="conn-list" id="conn-list"></div>
+        <div>
+          <div class="phone" role="img" aria-label="A preview of the agent's alerts as they arrive on a phone">
+            <div class="ph-screen">
+              <div class="ph-island"></div>
+              <div class="ph-bar"><span>02:03</span><i></i></div>
+              <div class="ph-head"><span data-icon="chevl"></span>
+                <svg class="seal" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="#c9f26b"/><path d="M10.5 18l4.2 4.2L24 12.2" stroke="#11150a" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <div><b>Countersign</b><small>bot</small></div></div>
+              <div class="ph-chat" id="ph-chat"></div>
+              <div class="ph-in"><span>Send STOP to stop everything</span><span data-icon="send"></span></div>
+            </div>
+          </div>
+          <div class="ph-note" id="ph-note"></div>
+        </div>
       </div>
     </section>
   </main>
@@ -836,6 +910,9 @@ const ICONS = {
   pause:'<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
   rewind:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
   help:'<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  plug:'<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+  inbox:'<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  ext:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ""}</svg>`;
 document.querySelectorAll("[data-icon]").forEach(el => { el.innerHTML = icon(el.dataset.icon); });
@@ -889,9 +966,11 @@ const STAGE_SAYS = {2:"The Reader is an AI with no tools. It reads the visible t
 /* S is the night so far. It is rebuilt from scratch when the night is replayed; UI holds what must survive that. */
 const fresh = () => ({run:{}, rules:{}, cases:new Map(), order:[], pay:new Map(), gate:{ALLOW:0, NEEDS_APPROVAL:0, DENY:0}, now:"Waiting for the first email",
   cost:0, calls:0, refused:0, killed:null, events:0, head:"", ended:null, bizDate:null, lastTs:null, lastWall:null, phase:"waiting",
-  current:null, stage:0, cap:{}, tone:{}, feed:[], digest:null, settleFrom:null, settleBy:null, hiddenTotal:0, payrun:null});
+  current:null, stage:0, cap:{}, tone:{}, feed:[], digest:null, settleFrom:null, settleBy:null, hiddenTotal:0, payrun:null, alerts:[]});
 let S = fresh();
-const UI = {mode:{live:true, inject:false}, filter:"all", query:"", open:null, list:[], showAll:false, killInView:true, offline:false};
+const UI = {mode:{live:true, inject:false}, filter:"all", query:"", open:null, list:[], showAll:false, killInView:true, offline:false, conn:null, connMsg:""};
+/* set only in the hosted copy of this page: the night comes from a recorded file, not from a running agent */
+const STATIC = window.COUNTERSIGN_STATIC || null;
 const LOG = [];            /* every event received, in order */
 let PT = [], PB = null, logDone = false;   /* replay: play-time of each event, the player's state, and whether the night has ended */
 
@@ -995,6 +1074,7 @@ function apply(e){
       }
       break; }
     case "email.sent":
+      if (d.kind === "owner_alert") S.alerts.push({ts:e.ts, subject:d.subject || "", body:d.body || ""});
       if (c) { c.emails.push(d); if (d.kind === "owner_alert") c.alerted = true;
         trail(c, e, "Mail", `Sent ${esc(MAIL_SAYS[d.kind] || words(d.kind))} to <b>${esc(d.to)}</b>: “${esc(d.subject)}”`); }
       feed(e, d.kind === "owner_alert" ? "warn" : "", "send", cap1(MAIL_SAYS[d.kind] || `email to ${d.to}`), d.subject);
@@ -1069,6 +1149,14 @@ function apply(e){
       S.now = `Morning report sent.<br><b>${S.order.length === 1 ? "Your one email is handled" : S.order.length ? `All ${S.order.length} emails handled` : "No mail came in"}</b>`;
       feed(e, "good", "sunrise", "Morning report sent", `${gbp(d.paid_pence || 0)} paid · ${gbp((d.stopped_fraud_pence || 0) + (d.duplicates_pence || 0))} stopped`);
       break;
+    case "telegram.linked": feed(e, "good", "send", "Telegram linked", "alerts go to that chat, and only that chat"); break;
+    case "telegram.sent": feed(e, d.ok ? "" : "warn", "send", d.ok ? "Alert sent to Telegram" : "Telegram alert not delivered", d.title); break;
+    case "telegram.command": feed(e, d.command === "STOP" || d.approved === false ? "bad" : "good", d.command === "STOP" ? "octagon" : "check",
+      d.command === "STOP" ? "STOP pressed in Telegram" : d.approved ? "Approved in Telegram" : "Approval refused in Telegram", d.payment_id || ""); break;
+    case "telegram.ignored": feed(e, "warn", "shieldx", "Telegram: ignored", d.why); break;
+    case "gmail.connected": feed(e, "good", "inbox", "Gmail inbox connected", "read-only, new mail only"); break;
+    case "gmail.error": feed(e, "warn", "alertc", "Gmail: can't read the inbox", d.why); break;
+    case "gmail.skipped": feed(e, "warn", "inbox", "Gmail: a message was skipped", d.why); break;
     case "run.failed": feed(e, "bad", "alertc", "The run failed", d.error); break;
     case "run.end": S.ended = d.status; S.current = null; if (!S.killed) S.phase = String(d.status).startsWith("stopped") ? "stopped" : "done"; break;
   }
@@ -1235,6 +1323,9 @@ function render(){
   document.title = (q ? `(${q}) ` : "") + "Countersign · Night shift";
 
   /* banner after STOP */
+  const dn = $("demo-note"); dn.hidden = !STATIC;
+  if (STATIC) put("demo-note", `<span><b>This is a recording of a real night</b>, replayed in your browser. ${esc(STATIC.note || "")}</span>` +
+    (STATIC.repo ? `<a href="${esc(STATIC.repo)}">Run it yourself in 15 minutes</a>` : ""));
   const kb = $("kbanner");
   if (S.killed) { const comp = S.killed.comp; kb.className = "kbanner on";
     put("kbanner", `${icon("octagon")}<div><b>Stopped by the kill switch · ${esc(S.killed.reason)}</b><span>${plural(S.killed.cancelled, "in-flight call")} cancelled · ` +
@@ -1245,6 +1336,7 @@ function render(){
   renderKpis(x);
   renderQueue(x);
   renderInvoices(x);
+  renderConnections();
   renderOwner(x, owner, initials, morning);
   renderKill(x, canStop);
   renderFeed();
@@ -1418,6 +1510,47 @@ function stripTip(t){
   tip.style.left = Math.min(Math.max(sb.left + sb.width / 2 - card.left, 142), card.width - 142) + "px"; tip.hidden = false;
   const up = sb.top - tip.offsetHeight - 14 > Math.max(card.top, 0);
   tip.classList.toggle("up", up); tip.style.top = ((up ? sb.top : sb.bottom) - card.top) + "px";
+}
+
+/* ============ connections: what is plugged in, and the owner's phone ============ */
+const CONN_STEPS = {
+  gmail:`<details><summary>How to connect it (5 minutes, free)</summary><ol><li>Make a Gmail account just for this. Don't use your personal one: the model reads whatever arrives.</li>
+    <li>Turn on 2-Step Verification, then create an app password at <code>myaccount.google.com/apppasswords</code>.</li>
+    <li>Put <code>GMAIL_ADDRESS</code> and <code>GMAIL_APP_PASSWORD</code> in the <code>.env</code> file and start <code>uv run countersign serve</code>.</li></ol></details>`,
+  telegram:`<details><summary>How to connect it (2 minutes, free)</summary><ol><li>In Telegram, open <b>@BotFather</b> and send <code>/newbot</code>. It gives you a token.</li>
+    <li>Put it in the <code>.env</code> file as <code>TELEGRAM_BOT_TOKEN</code> and start a run.</li>
+    <li>Come back here, press <b>Open Telegram</b>, then <b>Start</b> in the chat.</li></ol></details>`};
+function renderConnections(){
+  const c = UI.conn || {live:false, telegram:{state:"replay"}, gmail:{state:"replay"}, ntfy:{}}, tg = c.telegram || {}, gm = c.gmail || {};
+  const on = l => ({label:l, tone:"good", icon:"check"}), off = l => ({label:l, tone:"none", icon:"minus"}), wait = l => ({label:l, tone:"warn", icon:"clock"}), bad = l => ({label:l, tone:"bad", icon:"alertc"});
+  const row = (ic, name, what, st, more = "") => `<div class="crow"><span class="ci">${icon(ic)}</span><div class="cn"><b>${name}</b><span>${what}</span></div>${pill(st)}${more ? `<div class="cmore">${more}</div>` : ""}</div>`;
+  const msg = UI.connMsg ? `<span class="hint">${esc(UI.connMsg)}</span>` : "";
+  const G = {connected:[on("Connected"), `Reading ${esc(gm.address || "")}, read-only. ${plural(gm.taken || 0, "message")} taken so far.`],
+    connecting:[wait("Connecting"), "Signing in to the mailbox."], error:[bad("Problem"), `<span class="bad">${esc(gm.detail || "It can't read the mailbox.")}</span>`],
+    "serve-only":[off("Ready"), `Set up as ${esc(gm.address || "")}. It is read in always-on mode, <code>uv run countersign serve</code>. A demo night has its own nine emails.`]}[gm.state]
+    || (gm.configured ? [off("Set up"), `Set up on this machine as ${esc(gm.address || "")}. It is read when the agent runs in always-on mode.`] : [off("Not set up"), CONN_STEPS.gmail]);
+  const T = {linked:[on("Linked"), `Alerts go to your chat, and only that chat.<div class="cact"><button class="cbtn" data-act="tg-test">${icon("send")}Send a test alert</button><button class="cbtn" data-act="tg-unlink">Unlink</button>${msg}</div>`],
+    waiting:[wait("Press Start"), `Open the bot and press <b>Start</b>. Only that chat is linked; every other chat is ignored.<div class="cact"><a class="cbtn primary" href="${esc(tg.link_url || "#")}" target="_blank" rel="noopener">${icon("ext")}Open Telegram</a>${msg}</div>`],
+    starting:[wait("Starting"), "Asking Telegram who this bot is."], error:[bad("Problem"), `<span class="bad">${esc(tg.detail || "It can't reach Telegram.")}</span>`]}[tg.state]
+    || (tg.configured ? [off("Set up"), c.live ? "A token is set. Telegram is used in a demo night and in always-on mode." : "A token is set on this machine. Start a run to link your chat."] : [off("Not set up"), CONN_STEPS.telegram]);
+  put("conn-list", row("mail", "Accounts inbox", c.live && c.inbox ? `Suppliers' mail arrives at ${esc(c.inbox.address)}, over SMTP on this machine.` : "Suppliers' mail arrives over SMTP, on the machine the agent runs on.", on("On")) +
+    row("inbox", "Gmail", "A real inbox, read-only. New mail is copied in and handled like any other.", G[0], G[1]) +
+    row("send", "Telegram", "Alerts on your phone, with Approve and STOP buttons.", T[0], T[1]) +
+    row("bell", "Phone push", "The same alerts as a push notification through ntfy. No account needed.", c.ntfy && c.ntfy.configured ? on("On") : off("Not set up")) +
+    row("bank", "Bank", "A sandbox bank. Every transfer waits as pending before it settles, so STOP can void it.", {label:"Sandbox", tone:"none", icon:"lock"}) +
+    `<div class="never"><b>What a connection can't do.</b> Gmail is read-only and starts from now: it can't send, delete, or read your older mail. Telegram and the phone can press STOP, or approve the exact payment shown, and nothing else. Only one chat is ever linked; every other chat is ignored.</div>`);
+
+  /* the phone shows the alerts this night really sent to the owner, newest at the bottom */
+  const strip = b => String(b).split("\n--\n")[0].split("\n").filter(l => !/^(Approve with|Approval code):/.test(l)).join("\n").trim();
+  const moved = put("ph-chat", S.alerts.length ? S.alerts.slice(-6).map(a => {
+      const pid = /^Approval needed/.test(a.subject) ? (a.body.match(/Payment (PAY-\d{4})/) || [])[1] : null, p = pid ? S.pay.get(pid) : null;
+      const keys = (p ? (p.status === "awaiting_owner" ? `<span class="go">${icon("check")}Approve ${gbp(p.amount_pence)}</span>` : `<span class="done">${icon("check")}Approved</span>`) : "") +
+        (/^Possible payment fraud/.test(a.subject) ? `<span class="stop">${icon("stop")}STOP everything</span>` : "");
+      return `<div class="bub"><b>${esc(a.subject)}</b><p>${esc(strip(a.body))}</p><time>${mmss(a.ts)}</time></div>${keys ? `<div class="kb">${keys}</div>` : ""}`; }).join("")
+    : `<div class="bub"><b>Nothing to tell you yet</b><p>Alerts appear here as the night goes on: a payment to approve with one tap, a fraud that was stopped, and the morning report.</p></div>`);
+  if (moved) { const ch = $("ph-chat"); ch.scrollTop = ch.scrollHeight; }
+  txt("ph-note", tg.state === "linked" ? "These are tonight's alerts. With your chat linked, they arrive on your phone as they happen."
+    : "A preview built from tonight's real alerts. Link Telegram and they arrive on your phone, with the same buttons.");
 }
 
 function renderOwner(x, owner, initials, morning){
@@ -1631,17 +1764,8 @@ function renderPlayer(){
 let dirty = false;
 const schedule = () => { if (!dirty) { dirty = true; requestAnimationFrame(() => { dirty = false; render(); }); } };
 const askMode = () => fetch("/api/mode").then(r => r.json()).then(m => { UI.mode = m; $("attack").hidden = !m.inject; $("nav-attack").hidden = !m.inject; schedule(); }).catch(() => {});
-askMode();
-const es = new EventSource("/api/events");
-/* the server sends the whole night to every new connection. So after a dropped connection, or a new run on the same address, start clean */
-let everOpen = false;
-es.onopen = () => {
-  if (everOpen) { closeCase(); LOG.length = 0; PT = []; PB = null; logDone = false; S = fresh(); grown.clear(); cache.delete("strip"); cache.delete("dr-sig"); $("player").hidden = true; askMode(); }
-  everOpen = true; UI.offline = false; schedule();
-};
-es.onerror = () => { UI.offline = true; schedule(); };
-es.onmessage = m => {
-  const e = JSON.parse(m.data);
+const askConn = () => fetch("/api/connections").then(r => r.json()).then(c => { UI.conn = c; schedule(); }).catch(() => {});
+function take(e){
   /* every event carries the time it was written. Should one arrive without it, it takes its neighbour's, so the clock and the replay keep working */
   if (e.ts == null && LOG.length) e.ts = LOG[LOG.length - 1].ts;
   if (LOG.length && LOG[0].ts == null) LOG[0].ts = e.ts;
@@ -1649,8 +1773,26 @@ es.onmessage = m => {
   if (e.kind === "run.end") logDone = true;
   if (!PB) safeApply(e);
   if (!$("raw").hidden) $("raw").insertAdjacentText("afterbegin", `${e.seq} ${e.kind} ${JSON.stringify(e.data).slice(0, 220)}\n`);
-  schedule();
-};
+}
+if (STATIC) {
+  /* the hosted copy: no agent and no server. Load the recorded night, then play it */
+  UI.mode = {live:false, inject:false};
+  fetch(STATIC.trace).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+    .then(t => { for (const ln of t.split("\n")) if (ln.trim()) take(JSON.parse(ln)); schedule(); startReplay(); })
+    .catch(() => { S.now = "The recording couldn't be loaded"; schedule(); });
+} else {
+  askMode(); askConn();
+  const es = new EventSource("/api/events");
+  /* the server sends the whole night to every new connection. So after a dropped connection, or a new run on the same address, start clean */
+  let everOpen = false;
+  es.onopen = () => {
+    if (everOpen) { closeCase(); LOG.length = 0; PT = []; PB = null; logDone = false; S = fresh(); grown.clear(); cache.delete("strip"); cache.delete("dr-sig"); $("player").hidden = true; askMode(); askConn(); }
+    everOpen = true; UI.offline = false; schedule();
+  };
+  es.onerror = () => { UI.offline = true; schedule(); };
+  es.onmessage = m => { take(JSON.parse(m.data)); schedule(); };
+  setInterval(() => { if (UI.mode.live && !UI.offline) askConn(); }, 4000);   /* so a chat linked a moment ago shows up by itself */
+}
 setInterval(schedule, 1000);
 async function pressStop(){
   $("stop").disabled = true;
@@ -1695,7 +1837,14 @@ document.addEventListener("click", async ev => {
   const closer = t.closest("[data-close]"); if (closer) { $(closer.dataset.close).close(); return; }
   const opener = t.closest("[data-open]"); if (opener) { opener.dataset.open === "report" ? openReport() : showDialog(opener.dataset.open); return; }
   const act = t.closest("[data-act]");
-  if (act) { if (act.dataset.act === "replay") startReplay(); if (act.dataset.act === "clearq") { UI.query = ""; $("q").value = ""; schedule(); } return; }
+  if (act) { const what = act.dataset.act;
+    if (what === "replay") startReplay();
+    if (what === "clearq") { UI.query = ""; $("q").value = ""; schedule(); }
+    if (what === "tg-test" || what === "tg-unlink") { act.disabled = true;
+      const r = await fetch(`/api/connections/telegram/${what.slice(3)}`, {method:"POST", headers:{"content-type":"application/json"}, body:"{}"}).catch(() => null);
+      UI.connMsg = !r ? "Couldn't reach the agent." : r.ok ? (what === "tg-test" ? "Sent. Check your phone." : "Unlinked.") : (await r.json()).detail;
+      cache.delete("conn-list"); await askConn(); schedule(); }
+    return; }
   const jump = t.closest("[data-jump]"); if (jump) { const el = $(jump.dataset.jump); $("dr-body").scrollTo({top:el ? el.offsetTop - 14 : 0, behavior:"smooth"}); return; }
   const lane = t.closest("[data-lane]");
   if (lane) { UI.filter = lane.dataset.lane; UI.showAll = false; schedule(); if (lane.classList.contains("kpi")) $("invoices").scrollIntoView({behavior:"smooth", block:"start"}); return; }
@@ -1734,7 +1883,7 @@ $("a-send").onclick = async () => {
 };
 /* the side menu follows the main column as it scrolls. A section in the right rail (kill switch, audit, attack)
    is lit only after its link was clicked, until the page moves on; on a narrow screen everything is one column. */
-const navLinks = [...document.querySelectorAll(".nav a[data-sec]")], MAIN_SECS = ["overview","queue","invoices"], ALL_SECS = ["overview","queue","invoices","safety","attack","audit"];
+const navLinks = [...document.querySelectorAll(".nav a[data-sec]")], MAIN_SECS = ["overview","queue","invoices","connections"], ALL_SECS = ["overview","queue","invoices","connections","safety","attack","audit"];
 let navPin = null, navPinY = null;
 function spyNav(){
   const one = matchMedia("(max-width:1000px)").matches, line = innerHeight * .38;

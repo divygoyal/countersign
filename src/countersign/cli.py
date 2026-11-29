@@ -121,6 +121,15 @@ def cmd_doctor(a: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def cmd_site(a: argparse.Namespace) -> int:
+    """Write the hosted copy of the dashboard: the recorded night, playable with no agent and no server."""
+    from .site import build
+
+    for path in build(Path(a.out)):
+        print(f"wrote {path}")
+    return 0
+
+
 def cmd_dashboard(a: argparse.Namespace) -> int:
     """Replay a recorded trace in the live dashboard: no agent, no keys, no network."""
     import asyncio
@@ -251,6 +260,10 @@ def main(argv: list[str] | None = None) -> int:
 
     dr = sub.add_parser("doctor", help="check that this machine is ready for a first run (never prints a key)")
     dr.set_defaults(fn=cmd_doctor)
+
+    si = sub.add_parser("site", help="write the hosted copy of the dashboard (docs/demo): the recorded night, no agent needed")
+    si.add_argument("--out", default="docs")
+    si.set_defaults(fn=cmd_site)
 
     db = sub.add_parser("dashboard", help="replay a recorded trace in the live dashboard (no agent, no keys)")
     db.add_argument("trace")
