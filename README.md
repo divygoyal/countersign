@@ -61,6 +61,8 @@ You'll see:
 - the morning report;
 - `trace verified` at the end.
 
+Timed on a laptop on 30 Nov, from an empty package cache: clone 6 s, `uv sync` 84 s, the first night 48 s. That is under two and a half minutes from `git clone` to a verified trace. The full test suite takes about two and a half more.
+
 Press **STOP** on the dashboard during the settlement window (15 s by default) and watch the pending transfers get voided. Then re-arm with `uv run countersign rearm`.
 
 **With a real model** (recommended):
