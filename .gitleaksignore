@@ -1,0 +1,2 @@
+# A fake key the egress test plants on purpose ("sk-test-1234567890abcdef"), to prove the agent withholds secrets.
+755fa4721ea3fd78bde5a1a1a36f67fec03db477:tests/test_gate.py:generic-api-key:114
