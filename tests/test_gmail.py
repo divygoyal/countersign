@@ -202,3 +202,21 @@ def test_settings_are_needed_in_full_and_spaces_in_the_app_password_are_fine(mon
     assert configured() == (ADDRESS, "abcdefghijklmnop")
     monkeypatch.setenv("GMAIL_ADDRESS", "not-an-address")
     assert configured() is None
+
+
+def test_a_refused_secure_connection_is_said_plainly(tmp_path):
+    """Found on a company laptop whose security agent blocks Gmail's mail server: the handshake is refused."""
+    import ssl
+
+    def refused():
+        raise ssl.SSLError(1, "[SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] sslv3 alert handshake failure (_ssl.c:1010)")
+
+    box = FakeGmail({1: _mail(1)})
+    box.connect = refused
+
+    async def body(sb, intake):
+        return await intake.poll(), intake.state, intake.detail
+
+    (took, state, detail), events = _run(tmp_path, body, box)
+    assert took == 0 and state == "error" and "refused before sign-in" in detail and "security agent" in detail
+    assert [e["data"]["why"] for e in events if e["kind"] == "gmail.error"] == [detail]

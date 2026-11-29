@@ -82,6 +82,9 @@ class TelegramBot:
             return "Telegram didn't accept the bot token. Copy it again from @BotFather."
         if "Conflict" in e:
             return "Another program is already running this bot. Only one can listen at a time."
+        if e == "TLS refused":
+            return ("The secure connection to Telegram was refused before anything was sent. A company firewall or a "
+                    "security agent on this machine can do that. Run the agent on a machine that can reach Telegram.")
         return f"Can't reach Telegram right now ({e})."
 
     # ---- the Bot API ---------------------------------------------------------
@@ -92,7 +95,8 @@ class TelegramBot:
                 r = await c.post(f"{API}/bot{self._token}/{method}", json=params)
             data = r.json()
         except (httpx.HTTPError, ValueError) as e:
-            self.error = type(e).__name__
+            # Keep only the kind of failure. The full message can carry the URL, and the URL carries the token.
+            self.error = "TLS refused" if "SSL" in str(e) else type(e).__name__
             return None
         if not isinstance(data, dict) or not data.get("ok"):
             self.error = str((data or {}).get("description", "refused") if isinstance(data, dict) else "refused")[:120]

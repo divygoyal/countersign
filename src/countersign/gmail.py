@@ -23,6 +23,7 @@ import asyncio
 import imaplib
 import os
 import re
+import ssl
 import time
 from email import policy
 from email.parser import BytesParser
@@ -82,6 +83,9 @@ def _plain(e: BaseException) -> str:
         return "Gmail refused the sign-in. Check the address, and use an app password, not the account password."
     if "Application-specific password required" in text:
         return "Gmail wants an app password here, not the account password."
+    if isinstance(e, ssl.SSLError):
+        return ("The secure connection to Gmail was refused before sign-in. A company firewall or a security agent on "
+                "this machine can do that. Run the agent on a machine that can reach Gmail's mail server.")
     if isinstance(e, (OSError, TimeoutError)):
         return f"Can't reach Gmail right now ({type(e).__name__})."
     return f"Gmail said no ({type(e).__name__})."

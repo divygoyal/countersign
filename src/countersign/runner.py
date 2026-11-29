@@ -129,13 +129,36 @@ def _connect_owner_channels(rt: Runtime, home: Path, store: MailStore, smtp_port
     if tg.token() and rt.egress.check_host(tg.API).allowed:
         rt.telegram = conn.bot = tg.TelegramBot(rt, tg.token(), state)
         tasks.append(asyncio.create_task(conn.bot.run()))
-        say("  telegram: alerts with STOP/Approve buttons go to the linked chat (link it on the dashboard's Connections page)")
+        say("  telegram: alerts with STOP/Approve buttons go to the linked chat (link it on the dashboard's Connections page, "
+            "or with --wait-for-telegram)")
     if purpose == "serve" and gmail.configured():
         address, password = gmail.configured()
         conn.gmail = gmail.GmailIntake(rt, state, store, address, password)
         tasks.append(asyncio.create_task(conn.gmail.run()))
         say("  gmail: reading new mail from the connected inbox, read-only")
     return conn, tasks
+
+
+async def wait_for_telegram_link(conn, seconds: float, say=print) -> bool:
+    """Link the owner's chat from a terminal: print the one-time link, then wait for them to press Start.
+    For a machine with no browser to open the dashboard on. True once a chat is linked."""
+    bot = conn.bot
+    if bot is None:
+        say("  telegram: TELEGRAM_BOT_TOKEN isn't set, so there is no bot to link")
+        return False
+    deadline, shown = time.monotonic() + seconds, False
+    while not bot.linked and time.monotonic() < deadline:
+        if not shown and bot.link_url():
+            say(f"  telegram: open this on your phone and press Start (waiting up to {seconds:.0f} s):\n    {bot.link_url()}")
+            shown = True
+        await asyncio.sleep(0.25)
+    if bot.linked:
+        say("  telegram: a chat is linked. Alerts go there, and only there.")
+    elif shown:
+        say("  telegram: nobody pressed Start in time. Carrying on without it.")
+    else:
+        say(f"  telegram: not connected. {bot.problem() or 'Telegram did not answer in time.'}")
+    return bot.linked
 
 
 @asynccontextmanager
@@ -211,7 +234,7 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
         say(f"  live dashboard: {dash[2]}")
     sb = SimpleNamespace(rt=rt, store=store, agent=Agent(rt), payrun=payrun, run_dir=run_dir, run_id=run_id,
                          smtp_port=smtp_port, provider=provider, status="completed", verified=None,
-                         dashboard_url=dash[2] if dash else None)
+                         dashboard_url=dash[2] if dash else None, connections=conn)
     from .phone import listen, topic
 
     phone_task = asyncio.create_task(listen(rt)) if topic() and purpose == "demo" else None
@@ -257,11 +280,13 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
 
 
 async def run_serve(home: Path, model: str = "auto", window: float | None = None, payrun_every: float = 120,
-                    open_browser: bool = False, say=print) -> dict:
+                    open_browser: bool = False, say=print, run_for: float | None = None,
+                    wait_for_telegram: float = 0) -> dict:
     """Always-on: watch the inbox, run the pay run on a schedule, take mail from the dashboard.
 
-    Stops only on Ctrl+C or the kill switch. With --payrun-every N the pay run fires every N seconds
-    (a stand-in for "every Friday at 02:00" so a judge can watch it happen)."""
+    Stops on Ctrl+C or the kill switch, or cleanly after `run_for` seconds if that is given. With
+    --payrun-every N the pay run fires every N seconds (a stand-in for "every Friday at 02:00" so a
+    judge can watch it happen)."""
     async with sandbox(home, model, None, window, purpose="serve", dashboard=True, say=say) as sb:
         rt, store = sb.rt, sb.store
         say(f"Countersign serving  |  run {sb.run_id}  |  model: {label(sb.provider)}")
@@ -270,9 +295,12 @@ async def run_serve(home: Path, model: str = "auto", window: float | None = None
         if open_browser and sb.dashboard_url:
             import webbrowser
             webbrowser.open(sb.dashboard_url)
+        if wait_for_telegram:
+            await wait_for_telegram_link(sb.connections, wait_for_telegram, say)
         next_payrun = time.monotonic() + payrun_every
+        until = time.monotonic() + run_for if run_for else None
         try:
-            while True:
+            while until is None or time.monotonic() < until:
                 rt.control.check()
                 for m in store.unseen_inbound():
                     store.mark_seen(m["id"])
@@ -296,13 +324,16 @@ async def run_serve(home: Path, model: str = "auto", window: float | None = None
 
 async def run_demo(home: Path, model: str = "auto", replay: str | None = None, window: float | None = None,
                    fail_rate: float = 0.0, drop_rate: float = 0.0, gap: float = 0.6, say=print,
-                   dashboard: bool = False, hold: bool = False, open_browser: bool = False, start_delay: float = 0) -> dict:
+                   dashboard: bool = False, hold: bool = False, open_browser: bool = False, start_delay: float = 0,
+                   wait_for_telegram: float = 0) -> dict:
     """One unattended night: nine supplier emails -> decisions -> 02:00 pay run -> morning report."""
     scenarios = demo_night()
     async with sandbox(home, model, replay, window, fail_rate, drop_rate, "demo", dashboard, hold, say) as sb:
         if sb.dashboard_url and open_browser:
             import webbrowser
             webbrowser.open(sb.dashboard_url)
+        if wait_for_telegram:
+            await wait_for_telegram_link(sb.connections, wait_for_telegram, say)
         if start_delay:
             await asyncio.sleep(start_delay)
         rt, store, ledger = sb.rt, sb.store, sb.rt.ledger

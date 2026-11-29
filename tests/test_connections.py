@@ -91,3 +91,13 @@ def test_a_live_run_reports_each_step_of_linking_and_can_test_and_unlink(tmp_pat
     assert unlinked is True and again is False
     assert after["state"] == "waiting" and after["link_url"] != waiting["link_url"]  # a fresh code after unlinking
     assert FAKE_TOKEN not in json.dumps([before, waiting, linked, after])
+
+
+def test_always_on_mode_can_run_for_a_set_time_and_stop_cleanly(tmp_path):
+    """`serve --for N`: used by the live connector run, where nobody is there to press Ctrl+C."""
+    from countersign.runner import run_serve
+
+    said: list[str] = []
+    result = asyncio.run(run_serve(tmp_path, "rules", window=2, run_for=1.5, say=said.append, wait_for_telegram=0.2))
+    assert result["status"] == "completed" and result["trace_ok"] is True
+    assert any("TELEGRAM_BOT_TOKEN isn't set" in line for line in said)  # asked to wait for a link, with no bot to link

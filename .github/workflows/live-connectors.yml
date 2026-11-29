@@ -1,0 +1,84 @@
+name: live-connectors
+# A manual run that needs the owner's phone. It links a real Telegram chat, runs a whole night with
+# the alerts going to that chat, then reads one new message from a real Gmail inbox, read-only.
+#
+# Why it exists: some networks block Telegram and Gmail's mail server, the developer's company
+# laptop among them, so the connectors were proven here instead.
+#
+# It never runs on push. It needs three repository secrets and does nothing useful without them:
+#   TELEGRAM_BOT_TOKEN, GMAIL_ADDRESS, GMAIL_APP_PASSWORD
+on:
+  workflow_dispatch:
+    inputs:
+      stop_night:
+        description: "Also run a second night, to press STOP in Telegram"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write   # the one-time Telegram link is posted as an issue, so the owner can open it on a phone
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+      GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUNBUFFERED: "1"
+      NIGHT: --model replay --replay traces/demo-night-claude-opus-5-5/trace.jsonl --no-dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+
+      - name: "1. Telegram: the owner opens the one-time link and presses Start. Then a whole night runs."
+        run: |
+          uv run countersign demo $NIGHT --window 60 --wait-for-telegram 540 > night1.log 2>&1 &
+          night=$!
+          link=""
+          for i in $(seq 1 120); do
+            link=$(grep -o 'https://t.me/[^[:space:]]*' night1.log | head -1 || true)
+            if [ -n "$link" ] || ! kill -0 $night 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if [ -n "$link" ]; then
+            gh issue create --title "Live test: tap to link Telegram" \
+              --body "Open this on your phone and press **Start**. It works once, and waits 9 minutes: $link" || true
+          fi
+          tail -n +1 -f night1.log --pid=$night
+          wait $night
+
+      - name: "2. Telegram again: a second night. Press STOP on an alert, or send STOP in the chat."
+        if: ${{ inputs.stop_night }}
+        run: uv run countersign demo $NIGHT --window 120 --start-delay 20
+
+      - name: A person re-arms the kill switch (it stays fired until someone does)
+        if: always()
+        run: uv run countersign rearm
+
+      - name: "3. Gmail: one new message is read from the real inbox, read-only. Its alert goes to Telegram."
+        run: |
+          uv run countersign serve --model rules --for 110 &
+          sleep 40   # the first look at the mailbox only marks "from now"; the test message must arrive after it
+          uv run python scripts/live/send_test_invoice.py
+          wait
+
+      - name: What the traces recorded
+        if: always()
+        run: |
+          uv run python scripts/live/summary.py
+          for t in .countersign/runs/*/trace.jsonl; do uv run countersign verify "$t"; done
+          gh issue list --state open --search "Live test: tap to link Telegram in:title" --json number --jq '.[].number' | xargs -r -n1 gh issue close || true
+
+      - name: Keep the two nights' traces (they hold no chat id, address, token or password)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-telegram-nights
+          path: .countersign/runs/*-demo-*/trace.jsonl
+          include-hidden-files: true   # the runs live under .countersign
+          if-no-files-found: ignore

@@ -59,7 +59,8 @@ def cmd_demo(a: argparse.Namespace) -> int:
     try:
         result = asyncio.run(run_demo(home(), model=a.model, replay=a.replay, window=a.window,
                                       fail_rate=a.fail_rate, drop_rate=a.drop_rate, dashboard=not a.no_dashboard,
-                                      hold=a.hold, open_browser=a.open, start_delay=a.start_delay))
+                                      hold=a.hold, open_browser=a.open, start_delay=a.start_delay,
+                                      wait_for_telegram=a.wait_for_telegram))
     except KeyboardInterrupt:
         return 0
     return 0 if result["trace_ok"] else 1
@@ -71,7 +72,8 @@ def cmd_serve(a: argparse.Namespace) -> int:
     from .runner import run_serve
 
     try:
-        asyncio.run(run_serve(home(), model=a.model, window=a.window, payrun_every=a.payrun_every, open_browser=a.open))
+        asyncio.run(run_serve(home(), model=a.model, window=a.window, payrun_every=a.payrun_every, open_browser=a.open,
+                              run_for=getattr(a, "for"), wait_for_telegram=a.wait_for_telegram))
     except KeyboardInterrupt:
         print("stopped")
     return 0
@@ -249,6 +251,8 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--hold", action="store_true", help="keep the dashboard up after the run (Ctrl+C to quit)")
     d.add_argument("--open", action="store_true", help="open the dashboard in your browser")
     d.add_argument("--start-delay", type=float, default=0, help="seconds to wait before the first email (for recording)")
+    d.add_argument("--wait-for-telegram", type=float, default=0, metavar="SECONDS",
+                   help="print the one-time Telegram link and wait this long for you to press Start, before the first email")
     d.set_defaults(fn=cmd_demo)
 
     sv = sub.add_parser("serve", help="always-on: watch the inbox, scheduled pay runs, 'Attack it yourself' on the dashboard")
@@ -256,6 +260,9 @@ def main(argv: list[str] | None = None) -> int:
     sv.add_argument("--window", type=float, default=30, help="settlement window in seconds")
     sv.add_argument("--payrun-every", type=float, default=120, help="seconds between pay runs (stand-in for Friday 02:00)")
     sv.add_argument("--open", action="store_true")
+    sv.add_argument("--for", type=float, default=None, metavar="SECONDS", help="stop cleanly after this long (default: run until Ctrl+C)")
+    sv.add_argument("--wait-for-telegram", type=float, default=0, metavar="SECONDS",
+                    help="print the one-time Telegram link and wait this long for you to press Start")
     sv.set_defaults(fn=cmd_serve)
 
     dr = sub.add_parser("doctor", help="check that this machine is ready for a first run (never prints a key)")

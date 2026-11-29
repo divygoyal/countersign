@@ -211,3 +211,50 @@ def test_no_token_means_no_bot(monkeypatch):
     assert token() is None
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "not a token")
     assert token() is None
+
+
+def test_a_refused_secure_connection_is_said_plainly(tmp_path, monkeypatch):
+    """Found on a company laptop whose security agent blocks Telegram: the handshake is refused before anything is sent."""
+    def refused(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("[SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] sslv3 alert handshake failure (_ssl.c:1010)")
+
+    async def body(sb, bot, fake):
+        bot._transport = httpx.MockTransport(refused)
+        assert await bot.identify() is False
+        return bot.error, bot.problem()
+
+    (error, problem), events, _ = _run(tmp_path, monkeypatch, body, link=False)
+    assert error == "TLS refused" and "security agent" in problem and "refused" in problem
+    assert FAKE_TOKEN not in problem + json.dumps(events)
+
+
+def test_the_owner_can_link_from_a_terminal(tmp_path, monkeypatch):
+    """No browser on the machine: the run prints the one-time link and waits for Start."""
+    from countersign.connections import Connections
+    from countersign.runner import wait_for_telegram_link
+
+    said: list[str] = []
+
+    async def body(sb, bot, fake):
+        conn = Connections(sb.rt.rules, sb.smtp_port, "demo")
+        assert await wait_for_telegram_link(conn, 0.1, said.append) is False   # no token: nothing to link
+        conn.bot = bot
+        assert await wait_for_telegram_link(conn, 0.6, said.append) is False   # the bot hasn't answered yet: no link to show
+        await bot.identify()
+        assert await wait_for_telegram_link(conn, 0.6, said.append) is False   # link shown, nobody pressed Start
+
+        async def owner_presses_start():
+            await asyncio.sleep(0.3)
+            await bot.handle(_message(OWNER, f"/start {bot.code}"))
+
+        press = asyncio.create_task(owner_presses_start())
+        linked = await wait_for_telegram_link(conn, 5, said.append)
+        await press
+        return linked, bot.chat_id
+
+    (linked, chat), _, _ = _run(tmp_path, monkeypatch, body, link=False)
+    assert linked is True and chat == OWNER
+    text = "\n".join(said)
+    assert "isn't set" in said[0] and "not connected" in said[1]
+    assert text.count("https://t.me/countersign_test_bot?start=") == 2 and "nobody pressed Start" in text
+    assert said[-1].startswith("  telegram: a chat is linked")
