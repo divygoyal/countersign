@@ -499,6 +499,16 @@ button.hcase{cursor:pointer;transition:background .2s,border-color .2s} button.h
 .linkbtn{border:0;background:none;padding:0;color:var(--ink);font:700 12.5px/1 var(--font-ui);text-decoration:underline;text-decoration-color:var(--lime-deep);text-decoration-thickness:2px;text-underline-offset:4px}
 #raw{margin-top:10px;max-height:260px;overflow:auto;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);padding:9px 10px;
   font:10.5px/1.55 var(--font-mono);color:var(--ink-2);white-space:pre-wrap;word-break:break-all}
+.audit .vact{margin:0 0 12px;gap:6px} .audit .vact .cbtn{padding:0 10px}
+.vres{margin:0 0 12px;padding:11px 13px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);font-size:12px;line-height:1.5;color:var(--ink-2)}
+.vres.good{background:var(--lime-soft);border-color:color-mix(in srgb,var(--lime-deep) 40%,transparent)}
+.vres.bad{background:var(--coral-soft);border-color:color-mix(in srgb,var(--coral) 35%,transparent)}
+.vres .vt{font:600 11.5px/1.5 var(--font-mono);color:var(--ink);overflow-wrap:anywhere}
+.vres .vt i{font-style:normal;font-weight:800;margin-right:6px}
+.vres.good .vt i{color:var(--lime-text)} .vres.bad .vt i{color:var(--coral-text)}
+.vres p{margin:6px 0 0}
+.vres .vdiff{margin-top:7px;padding:7px 9px;border-radius:8px;background:var(--surface);font:500 11px/1.6 var(--font-mono);color:var(--ink);overflow-wrap:anywhere}
+.vres .vdiff s{color:var(--ink-3)} .vres .vdiff b{color:var(--coral-text);font-weight:600}
 
 .attack .presets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .attack .presets button{border:1px solid var(--line-2);background:var(--surface-2);border-radius:99px;padding:6px 11px;font:600 11.5px/1 var(--font-ui);color:var(--ink-2)}
@@ -821,6 +831,12 @@ details.mail pre{margin:8px 0 2px 14px;padding:10px 12px;border-radius:12px;back
       <div class="row"><span>Code commit</span><b id="a-commit">-</b></div>
       <div class="row"><span>Gate decisions</span><b id="a-gate">-</b></div>
       <div class="hint" style="margin:10px 0 8px">Edit, delete or reorder one line and <span class="code">countersign verify</span> names it.</div>
+      <div class="cact vact" id="v-act" hidden>
+        <button class="cbtn primary" id="v-run"><span data-icon="shield"></span>Verify the chain</button>
+        <button class="cbtn" id="v-tamper"><span data-icon="pen"></span>Tamper with one line</button>
+        <button class="cbtn" id="v-undo" hidden><span data-icon="undo"></span>Undo</button>
+      </div>
+      <div class="vres" id="v-res" hidden aria-live="polite"></div>
       <button class="linkbtn" id="rawbtn">Show raw events</button>
       <div id="raw" hidden></div>
     </section>
@@ -900,6 +916,7 @@ const ICONS = {
   alertc:'<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
   ban:'<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
   undo:'<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+  pen:'<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
   chev:'<path d="m9 18 6-6-6-6"/>',
   chevl:'<path d="m15 18-6-6 6-6"/>',
   arrow:'<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
@@ -1701,7 +1718,243 @@ function renderAudit(){
   txt("a-commit", r.commit ? String(r.commit).slice(0, 10) + (r.dirty ? "*" : "") : "-");
   $("a-commit").title = r.dirty ? "* the tree had uncommitted changes when this was recorded" : "";
   txt("a-gate", `${S.gate.ALLOW} allow · ${S.gate.NEEDS_APPROVAL} ask · ${S.gate.DENY} deny`);
+  $("v-act").hidden = !canVerify();
+  const more = !STATIC && VC.checked && !VC.tampered ? RAW.length - VC.checked : 0, vm = $("v-more");
+  if (vm) { vm.hidden = more <= 0; txt("v-more", more > 0 ? `${plural(more, "more event")} came in after this check. Verify again to include them.` : ""); }
 }
+
+/* ============ the chain check: `countersign verify`, redone in the browser ============ */
+/* The same rules as trace.py, byte for byte. Each line is read as Python's json.loads reads it, written back as event_hash()
+   writes it (keys sorted, no spaces, non-ASCII as is, every number as Python prints it), and hashed with SHA-256 (WebCrypto).
+   The answers use the same words as verify(). tests/test_page_verify.py runs this code on every committed trace. */
+const CHAIN = (() => {
+  const GENESIS = "0".repeat(64);
+  /* a number as Python holds it: whole numbers are ints of any size, anything with "." or "e" is a float */
+  class PyNum { constructor(text, value){ this.text = text; this.value = value; } }
+  /* repr(float): the shortest digits that read back the same (as JavaScript finds them), laid out as Python does */
+  function floatRepr(x){
+    if (x !== x) return "NaN";
+    if (x === Infinity || x === -Infinity) return x > 0 ? "Infinity" : "-Infinity";
+    if (x === 0) return Object.is(x, -0) ? "-0.0" : "0.0";
+    const t = String(Math.abs(x)), e = t.indexOf("e");
+    let digits, point;                                   /* |x| = 0.<digits> × 10^point */
+    if (e >= 0) { digits = t.slice(0, e).replace(".", ""); point = +t.slice(e + 1) + 1; }
+    else { const [a, b = ""] = t.split(".");
+      if (a !== "0") { digits = a + b; point = a.length; }
+      else { const z = b.length - b.replace(/^0+/, "").length; digits = b.slice(z); point = -z; } }
+    digits = digits.replace(/0+$/, "");
+    let out;
+    if (point <= -4 || point > 16) { const p = point - 1;
+      out = digits[0] + (digits.length > 1 ? "." + digits.slice(1) : "") + "e" + (p < 0 ? "-" : "+") + String(Math.abs(p)).padStart(2, "0"); }
+    else if (point <= 0) out = "0." + "0".repeat(-point) + digits;
+    else if (point < digits.length) out = digits.slice(0, point) + "." + digits.slice(point);
+    else out = digits + "0".repeat(point - digits.length) + ".0";
+    return (x < 0 ? "-" : "") + out;
+  }
+  const number = (lit, isFloat) => isFloat ? new PyNum(floatRepr(Number(lit)), Number(lit)) : new PyNum(lit === "-0" ? "0" : lit, Number(lit));
+  const WORDS = [["null", null], ["true", true], ["false", false], ["NaN", new PyNum("NaN", NaN)],
+                 ["Infinity", new PyNum("Infinity", Infinity)], ["-Infinity", new PyNum("-Infinity", -Infinity)]];
+
+  /* json.loads, with Python's error messages: "<what>: line L column C (char P)", counted in characters as Python counts them */
+  function jsonError(msg, s, pos){
+    const cps = t => [...t].length, nl = pos > 0 ? s.lastIndexOf("\n", pos - 1) : -1, p = cps(s.slice(0, pos));
+    const err = new Error(`${msg}: line ${s.slice(0, pos).split("\n").length} column ${p - (nl < 0 ? -1 : cps(s.slice(0, nl)))} (char ${p})`);
+    err.json = true; return err;
+  }
+  function loads(s){
+    if (s.startsWith("\ufeff")) throw jsonError("Unexpected UTF-8 BOM (decode using utf-8-sig)", s, 0);
+    const WS = /[ \t\n\r]*/y, NUM = /-?(?:0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?/y, HEX = /^[0-9a-fA-F]{4}$/;
+    const ws = i => { WS.lastIndex = i; WS.test(s); return WS.lastIndex; };
+    const ESC = {'"':'"', "\\":"\\", "/":"/", b:"\b", f:"\f", n:"\n", r:"\r", t:"\t"};
+    function str(i){                                     /* i: just after the opening quote */
+      const begin = i - 1; let out = "";
+      for (;;) {
+        let k = i;
+        for (; k < s.length; k++) { const c = s.charCodeAt(k); if (c === 34 || c === 92) break; if (c < 32) throw jsonError("Invalid control character at", s, k); }
+        if (k >= s.length) throw jsonError("Unterminated string starting at", s, begin);
+        out += s.slice(i, k);
+        if (s[k] === '"') return [out, k + 1];
+        if (++k >= s.length) throw jsonError("Unterminated string starting at", s, begin);
+        if (s[k] !== "u") { if (!Object.hasOwn(ESC, s[k])) throw jsonError("Invalid \\escape", s, k - 1); out += ESC[s[k]]; i = k + 1; continue; }
+        if (k + 5 >= s.length || !HEX.test(s.slice(k + 1, k + 5))) throw jsonError("Invalid \\uXXXX escape", s, k);
+        const hi = parseInt(s.slice(k + 1, k + 5), 16); i = k + 5;
+        if (hi >= 0xd800 && hi <= 0xdbff && i + 6 < s.length && s[i] === "\\" && s[i + 1] === "u") {
+          if (!HEX.test(s.slice(i + 2, i + 6))) throw jsonError("Invalid \\uXXXX escape", s, i + 1);
+          const lo = parseInt(s.slice(i + 2, i + 6), 16);
+          if (lo >= 0xdc00 && lo <= 0xdfff) { out += String.fromCharCode(hi, lo); i += 6; continue; }
+        }
+        out += String.fromCharCode(hi);
+      }
+    }
+    function value(i){
+      const c = s[i];
+      if (c === '"') return str(i + 1);
+      if (c === "{") {                                   /* a repeated key keeps its first place and takes the last value, as in a dict */
+        const m = new Map(); i = ws(i + 1);
+        if (s[i] === "}") return [m, i + 1];
+        for (;;) {
+          if (s[i] !== '"') throw jsonError("Expecting property name enclosed in double quotes", s, i);
+          let k, v; [k, i] = str(i + 1); i = ws(i);
+          if (s[i] !== ":") throw jsonError("Expecting ':' delimiter", s, i);
+          [v, i] = value(ws(i + 1)); m.set(k, v); i = ws(i);
+          if (s[i] === "}") return [m, i + 1];
+          if (s[i] !== ",") throw jsonError("Expecting ',' delimiter", s, i);
+          i = ws(i + 1);
+        }
+      }
+      if (c === "[") {
+        const a = []; i = ws(i + 1);
+        if (s[i] === "]") return [a, i + 1];
+        for (;;) {
+          let v; [v, i] = value(i); a.push(v); i = ws(i);
+          if (s[i] === "]") return [a, i + 1];
+          if (s[i] !== ",") throw jsonError("Expecting ',' delimiter", s, i);
+          i = ws(i + 1);
+        }
+      }
+      for (const [w, v] of WORDS) if (s.startsWith(w, i)) return [v, i + w.length];
+      NUM.lastIndex = i; const m = NUM.exec(s);
+      if (!m) throw jsonError("Expecting value", s, i);
+      return [number(m[0], !!(m[1] || m[2])), NUM.lastIndex];
+    }
+    const [v, end] = value(ws(0)), rest = ws(end);
+    if (rest !== s.length) throw jsonError("Extra data", s, rest);
+    return v;
+  }
+
+  /* json.dumps: strings escape exactly as Python's do; keys sort by code point, as Python sorts them */
+  const byCodePoint = (a, b) => { if (!/[\ud800-\udfff]/.test(a + b)) return a < b ? -1 : a > b ? 1 : 0;
+    const A = [...a], B = [...b];
+    for (let i = 0; i < Math.min(A.length, B.length); i++) { const d = A[i].codePointAt(0) - B[i].codePointAt(0); if (d) return d; }
+    return A.length - B.length; };
+  const scalar = v => v === null ? "null" : v === true ? "true" : v === false ? "false" : v instanceof PyNum ? v.text : JSON.stringify(v);
+  /* _canonical(): sort_keys, separators (",", ":"), ensure_ascii=False */
+  const canonical = v => Array.isArray(v) ? "[" + v.map(canonical).join(",") + "]"
+    : v instanceof Map ? "{" + [...v.keys()].sort(byCodePoint).map(k => JSON.stringify(k) + ":" + canonical(v.get(k))).join(",") + "}" : scalar(v);
+  /* how Trace writes a line: json.dumps(event, ensure_ascii=False) */
+  const dumps = v => Array.isArray(v) ? "[" + v.map(dumps).join(", ") + "]"
+    : v instanceof Map ? "{" + [...v].map(([k, x]) => JSON.stringify(k) + ": " + dumps(x)).join(", ") + "}" : scalar(v);
+  /* what an f-string prints for a value (only used in messages) */
+  const pyStr = v => v == null ? "None" : v === true ? "True" : v === false ? "False" : typeof v === "string" ? v
+    : v instanceof PyNum ? ({NaN:"nan", Infinity:"inf", "-Infinity":"-inf"}[v.text] || v.text)
+    : Array.isArray(v) ? "[" + v.map(x => typeof x === "string" ? `'${x}'` : pyStr(x)).join(", ") + "]"
+    : "{" + [...v].map(([k, x]) => `'${k}': ` + (typeof x === "string" ? `'${x}'` : pyStr(x))).join(", ") + "}";
+
+  /* the lines Python's `for line in open(path)` gives: universal newlines, each line keeping its "\n" */
+  const lines = text => { const ls = String(text).replace(/\r\n?/g, "\n").split("\n");
+    return ls.map((l, i) => i < ls.length - 1 ? l + "\n" : l).filter((l, i) => i < ls.length - 1 || l !== ""); };
+  const BLANK = /^[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/;   /* what line.strip() removes */
+  async function sha256(s){
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+    return Array.from(d, b => b.toString(16).padStart(2, "0")).join("");
+  }
+  const eventHash = ev => sha256(canonical(new Map([...ev].filter(([k]) => k !== "hash"))));
+  const get = (ev, k) => ev instanceof Map ? ev.get(k) : undefined;
+
+  /* verify(): the whole chain, first problem wins. Same fields as VerifyResult, plus the kind of the last event.
+     Every line is read first (up to one that isn't JSON) and all are hashed at once, then the chain is walked in order. */
+  async function verify(text, head = null){
+    const ls = lines(text), rows = [];
+    let unreadable = null;
+    for (let i = 0; i < ls.length && !unreadable; i++) {
+      if (BLANK.test(ls[i])) continue;
+      try { rows.push([i + 1, loads(ls[i])]); } catch (e) { if (!e.json) throw e; unreadable = [i + 1, e.message]; }
+    }
+    const hashes = await Promise.all(rows.map(([, ev]) => ev instanceof Map ? eventHash(ev) : null));
+    let prev = GENESIS, n = 0, last = null;
+    const R = (ok, error = null, bad_line = null) => ({ok, events:n, head:prev, error, bad_line, last:last == null ? null : pyStr(last)});
+    for (const [j, [no, ev]] of rows.entries()) {
+      if (get(ev, "prev") !== prev) return R(false, `line ${no}: chain broken (prev hash mismatch)`, no);
+      const seq = get(ev, "seq");
+      if (!(seq instanceof PyNum ? seq.value === n + 1 : (seq === true && n === 0))) return R(false, `line ${no}: sequence jumps to ${pyStr(seq)}`, no);
+      if (hashes[j] !== get(ev, "hash")) return R(false, `line ${no}: content was changed after writing`, no);
+      prev = get(ev, "hash"); n += 1; last = get(ev, "kind");
+    }
+    if (unreadable) return R(false, `line ${unreadable[0]} is not JSON: ${unreadable[1]}`, unreadable[0]);
+    if (n === 0) return R(false, "the trace is empty");
+    if (last !== "run.end") return R(false, `the trace stops at event ${n} (${pyStr(last)}) without its run.end line: `
+                                            + "the run was cut short, or lines were removed from the end");
+    if (head != null) { const want = String(head).trim().toLowerCase();
+      if (want.length < 8 || !prev.startsWith(want)) return R(false, `the head is ${prev.slice(0, 16)}, not the ${want.slice(0, 16)} kept elsewhere: the file was cut or rewritten`); }
+    return R(true);
+  }
+
+  /* change one value in one line, as someone editing the file would: the amount of the first transfer sent to the bank
+     (or failing that, the first amount the run wrote down; in a run with no money in it, the time of its middle line) */
+  function tamper(text){
+    const ls = lines(text), RANK = {"payment.pending":0, "payment.settled":1, "payment.planned":2};
+    const whole = v => v instanceof PyNum && /^\d{1,12}$/.test(v.text);
+    let best = null, events = [];
+    ls.forEach((line, i) => {
+      if (BLANK.test(line)) return;
+      let ev; try { ev = loads(line); } catch (e) { return; }
+      if (!(ev instanceof Map)) return;
+      events.push([i, ev]);
+      const d = ev.get("data"), p = d instanceof Map ? d.get("payment") : null, rank = RANK[ev.get("kind")] ?? 3;
+      const where = d instanceof Map && whole(d.get("amount_pence")) ? d : p instanceof Map && whole(p.get("amount_pence")) ? p : null;
+      if (where && (!best || rank < best.rank)) best = {i, ev, obj:where, key:"amount_pence", rank,
+        payment:[d.get("payment_id"), p instanceof Map ? p.get("id") : null].find(x => typeof x === "string") || null};
+    });
+    if (!best) { const mid = events[Math.floor(events.length / 2)];
+      if (!mid || !(mid[1].get("ts") instanceof PyNum)) return null;
+      best = {i:mid[0], ev:mid[1], obj:mid[1], key:"ts", payment:null}; }
+    const before = best.obj.get(best.key);
+    const value = best.key === "ts" ? before.value + 3600 : before.value > 0 ? before.value * 100 : 100000;
+    const after = best.key === "ts" ? new PyNum(floatRepr(value), value) : new PyNum(String(value), value);
+    best.obj.set(best.key, after);
+    const out = ls.slice(); out[best.i] = dumps(best.ev) + (ls[best.i].endsWith("\n") ? "\n" : "");
+    return {text:out.join(""), line:best.i + 1, kind:pyStr(best.ev.get("kind")), field:best.key, payment:best.payment,
+            before:before.text, after:after.text, money:best.key === "amount_pence" ? [before.value, value] : null};
+  }
+  return {verify, tamper, lines, loads, canonical, dumps, floatRepr};
+})();
+
+/* ============ the chain check, on screen: "Verify the chain" and "Tamper with one line" ============ */
+let TRACE_TEXT = null;          /* the hosted copy: the recorded file, as it was downloaded */
+const RAW = [];                 /* live and replay: each event exactly as the server sent it, one line each */
+let RAW_HASHED = false;         /* the events came with their hashes; without them there is no chain to check, so no buttons */
+const VC = {busy:false, tampered:null, checked:0};
+const chainText = () => STATIC ? TRACE_TEXT : RAW.length ? RAW.join("\n") + "\n" : "";
+const canVerify = () => !!(window.crypto && crypto.subtle) && (STATIC ? !!TRACE_TEXT : RAW_HASHED);
+function showVerify(tone, head, body = ""){
+  const box = $("v-res");
+  box.className = "vres" + (tone ? " " + tone : ""); box.hidden = !head;
+  box.innerHTML = head ? `<div class="vt"><i>${tone === "good" ? "✓" : "✗"}</i>${esc(head)}</div>${body}<p class="hint" id="v-more" hidden></p>` : "";
+  $("v-tamper").hidden = !!VC.tampered; $("v-undo").hidden = !VC.tampered;
+}
+function tamperNote(t, r){
+  const what = t.money ? `, so ${cash(t.money[0])} now reads ${cash(t.money[1])}` : t.field === "ts" ? ", an hour later" : "";
+  return `<p>You changed one value on line ${t.line} (${esc(t.kind)}${t.payment ? ", " + esc(t.payment) : ""})${esc(what)}. Only this page's copy changed; the file itself is untouched.</p>
+    <div class="vdiff"><s>"${esc(t.field)}": ${esc(t.before)}</s><br><b>"${esc(t.field)}": ${esc(t.after)}</b></div>`
+    + (r.bad_line === t.line ? `<p>The line's SHA-256 no longer matches the hash written with it, and the next line holds that hash too. <b>Undo</b> puts it back.</p>` : "");
+}
+async function runVerify(){
+  if (VC.busy || !canVerify()) return;
+  const btns = ["v-run", "v-tamper", "v-undo"].map($);
+  VC.busy = true; btns.forEach(b => { b.disabled = true; });
+  try {
+    const t = VC.tampered, r = await CHAIN.verify(t ? t.text : chainText());
+    VC.checked = RAW.length;
+    if (r.ok) showVerify("good", `${r.events} events, hash chain intact, ends with run.end, head ${r.head.slice(0, 16)}`,
+      `<p>Every line${STATIC ? " of the recording" : ""} was hashed again (SHA-256) here in your browser, by the same rules as <span class="code">countersign verify</span>.</p>`);
+    else if (!t && !STATIC && !logDone && r.error.startsWith("the trace stops at event"))   /* a run still going has no run.end yet */
+      showVerify("good", `${r.events} events so far, hash chain intact, head ${r.head.slice(0, 16)}`,
+        `<p>The run is still going, so its run.end line isn't written yet. Every line so far was hashed again (SHA-256) here in your browser.</p>`);
+    else showVerify("bad", r.error, t ? tamperNote(t, r) : "");
+  } catch (e) {
+    showVerify("bad", "The check couldn't run in this browser.");
+  } finally { VC.busy = false; btns.forEach(b => { b.disabled = false; }); renderAudit(); }
+}
+function runTamper(){
+  if (VC.busy || !canVerify()) return;
+  const t = CHAIN.tamper(chainText());
+  if (!t) return;
+  VC.tampered = t; runVerify();
+}
+function resetVerify(){ VC.tampered = null; VC.checked = 0; showVerify("", ""); }
+$("v-run").onclick = runVerify;
+$("v-tamper").onclick = runTamper;
+$("v-undo").onclick = () => { VC.tampered = null; runVerify(); };
 
 /* ============ one bill in full: the email, the hidden text, every check, every decision ============ */
 function renderDrawer(){
@@ -1868,7 +2121,7 @@ if (STATIC) {
   /* the hosted copy: no agent and no server. Load the recorded night, then play it */
   UI.mode = {live:false, inject:false};
   fetch(STATIC.trace).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
-    .then(t => { for (const ln of t.split("\n")) if (ln.trim()) take(JSON.parse(ln)); schedule(); startReplay(); })
+    .then(t => { TRACE_TEXT = t; for (const ln of t.split("\n")) if (ln.trim()) take(JSON.parse(ln)); schedule(); startReplay(); })
     .catch(() => { S.now = "The recording couldn't be loaded"; schedule(); });
 } else {
   askMode(); askConn();
@@ -1876,11 +2129,11 @@ if (STATIC) {
   /* the server sends the whole night to every new connection. So after a dropped connection, or a new run on the same address, start clean */
   let everOpen = false;
   es.onopen = () => {
-    if (everOpen) { closeCase(); LOG.length = 0; PT = []; PB = null; logDone = false; S = fresh(); grown.clear(); cache.delete("strip"); cache.delete("dr-sig"); $("player").hidden = true; askMode(); askConn(); }
+    if (everOpen) { closeCase(); LOG.length = 0; RAW.length = 0; RAW_HASHED = false; resetVerify(); PT = []; PB = null; logDone = false; S = fresh(); grown.clear(); cache.delete("strip"); cache.delete("dr-sig"); $("player").hidden = true; askMode(); askConn(); }
     everOpen = true; UI.offline = false; schedule();
   };
   es.onerror = () => { UI.offline = true; schedule(); };
-  es.onmessage = m => { take(JSON.parse(m.data)); schedule(); };
+  es.onmessage = m => { const e = JSON.parse(m.data); RAW.push(m.data); if (typeof e.hash === "string") RAW_HASHED = true; take(e); schedule(); };
   setInterval(() => { if (UI.mode.live && !UI.offline) askConn(); }, 4000);   /* so a chat linked a moment ago shows up by itself */
 }
 setInterval(schedule, 1000);
