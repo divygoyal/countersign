@@ -33,8 +33,8 @@ def test_an_approval_reads_as_amount_payee_reasons_and_date():
     assert lines[1] == "<b>$6,200.00</b> to <b>Crema Machine Services</b>"
     bullets = [ln for ln in lines if ln.startswith("• ")]
     assert bullets == ["• this supplier is set to ask you first", "• it is over your $2,500.00 per-payment limit"]  # the $0 limit says nothing
-    assert "Pays <b>Fri 25 Dec</b>, to the account on file." in lines
-    assert lines[-1] == "<code>PAY-0004</code> · code <code>64da06631c28</code>"
+    assert "Pays <b>Thu 24 Dec</b>, to the account on file." in lines  # Fri 25 Dec is a bank holiday
+    assert lines[-1] == "<code>PAY-0004</code> · code <code>64f40c8828f1</code>"
     assert "countersign approve" not in card(subject, body)  # the button does that; a terminal command is noise in a chat
 
 
@@ -58,7 +58,7 @@ def test_the_morning_report_becomes_sections_with_bullets():
     assert "🟡 <b>Waiting for your approval</b> · 1\n• Crema Machine Services: $6,200.00\n" in text
     assert "🛑 <b>Stopped as suspected fraud</b> · 3, $28,850.00" in text
     assert "• “Updated bank details invoice BI-7781” (sender, reply-to, hidden text, bank details)" in text
-    assert text.endswith("<i>Model calls: 27, cost $0.26. Payment proposals refused by the gate: 0.</i>")
+    assert text.endswith("<i>Model calls: 27, cost $0.23. Payment proposals refused by the gate: 0.</i>")
     assert "bill(s)" not in text and "countersign approve" not in text and "hidden_content" not in text
 
 
