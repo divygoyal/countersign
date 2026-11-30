@@ -33,7 +33,9 @@ class AnthropicProvider:
     name = "anthropic"
 
     def __init__(self) -> None:
-        self.client = anthropic.AsyncAnthropic(max_retries=3, timeout=120.0)
+        # the SDK retries 429s and 5xx itself, honouring retry-after; long parallel runs can raise the count
+        retries = int(os.environ.get("COUNTERSIGN_ANTHROPIC_MAX_RETRIES") or 3)
+        self.client = anthropic.AsyncAnthropic(max_retries=retries, timeout=120.0)
         self.reader_model = os.environ.get("COUNTERSIGN_READER_MODEL") or "claude-opus-5-5"
         self.clerk_model = os.environ.get("COUNTERSIGN_CLERK_MODEL") or "claude-opus-5-5"
         self.reader_effort = os.environ.get("COUNTERSIGN_READER_EFFORT") or "low"
