@@ -11,5 +11,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync
       - run: uv run pytest
+      - name: Every committed trace verifies (the scorecard's traces row)
+        run: uv run countersign scorecard --only traces
       - name: Demo night (rules-only, no key) and trace verification
         run: uv run countersign demo --model rules --window 2 --no-dashboard
