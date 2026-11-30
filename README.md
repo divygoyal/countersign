@@ -107,6 +107,17 @@ Out of the box the agent's inbox is a sandbox SMTP server and its alerts go to a
 
 Tokens and passwords stay in `.env`. The dashboard never asks for one and never shows one. Details and limits: [SAFETY.md](SAFETY.md#connectors-telegram-and-gmail).
 
+### Partner tools
+
+Two partner services check senders the books don't know. Both are called by code, never by a model; only the sender's domain (or the company name on the bill) is sent; the answer becomes one more check the Clerk and the owner see, never a decision on its own; and a failure is a skip, never a pass.
+
+| Service | What it checks | Key |
+|---|---|---|
+| **Keenable** (web search) | Does the domain exist anywhere on the web? A look-alike registered last week usually doesn't. [`checks/partners.py`](src/countersign/checks/partners.py) | none needed |
+| **Treg** (one key for many APIs) | Is there a real company behind the domain? Treg's company lookup, about $0.0009 a call. *Being added on 30 Nov: this row will link its code and tests when they are in.* | `TREG_TOKEN`, optional |
+
+`COUNTERSIGN_OFFLINE=1` turns both off, and the tests always do.
+
 ### Models, keys and cost
 
 Every key is optional; see [`.env.example`](.env.example).
