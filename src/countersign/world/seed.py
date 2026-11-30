@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[3]
 RULES_FILE = ROOT / "policy" / "rules.toml"
 
 COMPANY_IBAN_BBAN = "CLBK40127631926819"
-OPENING_BALANCE_PENCE = 2_400_000  # £24,000
+OPENING_BALANCE_PENCE = 2_400_000  # $24,000
 
 
 def uk_iban(bank: str, sort_code: str, account: str) -> str:

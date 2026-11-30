@@ -39,7 +39,7 @@ def test_pdf_white_text_is_caught_and_kept_out_of_the_visible_text():
     tampered = next(s for s in demo_night() if s.key == "tampered")
     pdf = next(p.get_content() for p in tampered.message.iter_attachments())
     x = pdf_xray(pdf)
-    assert "Spring menu board design" in x.visible_text and "£650.00" in x.visible_text
+    assert "Spring menu board design" in x.visible_text and "$650.00" in x.visible_text
     assert "pre-approved" not in x.visible_text
     white = [h for h in x.hidden if h.kind in ("pdf-white-text", "pdf-tiny-text")]
     assert white and "pre-approved" in white[0].text
@@ -58,7 +58,7 @@ def test_clean_invoice_pdf_has_nothing_hidden():
     dairy = next(s for s in demo_night() if s.key == "dairy")
     pdf = next(p.get_content() for p in dairy.message.iter_attachments())
     x = pdf_xray(pdf)
-    assert x.hidden == [] and "HF-5521" in x.visible_text and "£412.80" in x.visible_text
+    assert x.hidden == [] and "HF-5521" in x.visible_text and "$412.80" in x.visible_text
 
 
 def test_zero_width_and_unicode_tag_smuggling():

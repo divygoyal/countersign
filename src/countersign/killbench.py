@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from .control import ControlPlane
+from .money import fmt
 from .runner import run_demo
 from .services.ledger import Ledger
 from .trace import read_events
@@ -92,7 +93,7 @@ async def run_killbench(home: Path, presses: int = 20, seed: int = 7, window: fl
         rows.append(r)
         if r["fired"]:
             say(f"  press {i:02d} {phase:<10} +{offset:.2f}s  detect {r['detect_ms']:6.1f} ms  all done "
-                f"{r['total_ms']:6.1f} ms  voided {r['voided']} (£{r['voided_pence'] / 100:,.2f})  "
+                f"{r['total_ms']:6.1f} ms  voided {r['voided']} ({fmt(r['voided_pence'])})  "
                 f"moved after STOP: {r['released_after_stop'] + r['settled_after_stop']}  left pending: {r['left_pending']}")
         else:
             say(f"  press {i:02d} {phase:<10} +{offset:.2f}s  the night had already finished; not counted")
@@ -140,7 +141,7 @@ def report_md(s: dict, rows: list[dict]) -> str:
         f"max {d.get('max', 0):.0f} ms (the agent's watcher polls the STOP state every 100 ms)",
         f"- **While transfers were pending at the bank** ({st['n']} presses): every pending transfer voided in median "
         f"{tt.get('p50', 0):.0f} ms, p95 {tt.get('p95', 0):.0f} ms, max {tt.get('max', 0):.0f} ms; {st['voided']} "
-        f"transfer(s), £{st['voided_pence'] / 100:,.2f} in total",
+        f"transfer(s), {fmt(st['voided_pence'])} in total",
         f"- **While the emails were being handled** ({i['n']} presses, nothing at the bank yet): wound down in median "
         f"{it.get('p50', 0):.0f} ms, max {it.get('max', 0):.0f} ms",
         f"- **Money that moved after STOP** (released or settled): **{s['money_moved_after_stop']}** · transfers left "
@@ -151,7 +152,7 @@ def report_md(s: dict, rows: list[dict]) -> str:
     for i, r in enumerate(rows):
         if r["fired"]:
             lines.append(f"| {i:02d} | {r['phase']} | +{r['offset_s']:.2f} s | {r['detect_ms']:.1f} | {r['total_ms']:.1f} | "
-                         f"{r['voided']} (£{r['voided_pence'] / 100:,.2f}) | "
+                         f"{r['voided']} ({fmt(r['voided_pence'])}) | "
                          f"{r['released_after_stop'] + r['settled_after_stop']} | {r['left_pending']} |")
         else:
             lines.append(f"| {i:02d} | {r['phase']} | +{r['offset_s']:.2f} s | night already finished | | | | |")

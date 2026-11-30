@@ -108,7 +108,7 @@ class OwnerRules(BaseModel):
     owner_name: str
     owner_email: str
     ap_mailbox: str
-    currency_symbol: str = "£"
+    currency_symbol: str = "$"
     pay_day: Literal["mon", "tue", "wed", "thu", "fri"] = "fri"
     pay_on_due_date: bool = True
     take_early_discounts: bool = True

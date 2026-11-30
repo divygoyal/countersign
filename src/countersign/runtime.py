@@ -10,6 +10,7 @@ from .control import ControlPlane
 from .gate.egress import EgressGuard
 from .gate.gate import Gate
 from .models import OwnerRules
+from .money import use_symbol
 from .services.bank_client import BankClient
 from .services.ledger import Ledger
 from .trace import Trace
@@ -47,6 +48,9 @@ class Runtime:
     stats: Stats = field(default_factory=Stats)
     counters: dict = field(default_factory=dict)
     telegram: Any = None  # telegram.TelegramBot when the owner has linked a chat; alerts go there too
+
+    def __post_init__(self) -> None:
+        use_symbol(self.rules.currency_symbol)  # every amount this run prints carries the owner's symbol
 
     def next_id(self, prefix: str) -> str:
         n = self.ledger.get_meta(f"seq:{prefix}", 0) + 1

@@ -31,17 +31,18 @@ def _e(text: str) -> str:
     return html.escape(text.strip(), quote=False)
 
 
-def _reason(r: str) -> str | None:
-    """A gate reason in the owner's words. None: not worth a line (a limit of zero just means 'always ask')."""
+def _reason(r: str, sym: str = "") -> str | None:
+    """A gate reason in the owner's words. None: not worth a line (a limit of zero just means 'always ask').
+    sym is the currency symbol the alert itself used for its amount."""
     r = r.strip().rstrip(".")
     if "ask me first" in r:
         return "this supplier is set to ask you first"
     m = re.search(r"supplier's auto-pay limit \(([\d,.]+)\)", r)
     if m:
-        return None if float(m.group(1).replace(",", "")) == 0 else f"it is over this supplier's £{m.group(1)} auto-pay limit"
+        return None if float(m.group(1).replace(",", "")) == 0 else f"it is over this supplier's {sym}{m.group(1)} auto-pay limit"
     m = re.search(r"per-payment limit \(([\d,.]+)\)", r)
     if m:
-        return f"it is over your £{m.group(1)} per-payment limit"
+        return f"it is over your {sym}{m.group(1)} per-payment limit"
     return r
 
 
@@ -52,7 +53,8 @@ def _approval(rest: str, body: str) -> str | None:
     code = re.search(r"^Approval code:\s*(\S+)", body, re.M)
     if not (sep and why and pay):
         return None
-    reasons = [x for x in (_reason(r) for r in why.group(1).split("; ")) if x]
+    sym = re.match(r"[^\d\s-]*", amount.strip()).group(0)  # "$6,200.00" -> "$": the alert's own symbol, never ours
+    reasons = [x for x in (_reason(r, sym) for r in why.group(1).split("; ")) if x]
     out = ["🟡 <b>Approval needed</b>", f"<b>{_e(amount)}</b> to <b>{_e(vendor)}</b>", "",
            "The bill passed every check. It waits for you because:" if reasons else "The bill passed every check and waits for you."]
     out += [f"• {_e(r)}" for r in reasons]

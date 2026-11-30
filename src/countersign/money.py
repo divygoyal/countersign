@@ -1,6 +1,9 @@
-"""Money is integer pence everywhere. A float never touches an amount.
+"""Money is a whole number of the smallest unit everywhere. A float never touches an amount.
 
-The Reader (an LLM) only *transcribes* amounts as printed ("£1,312.00").
+The smallest unit is the cent. The code calls it "pence" (amount_pence, parse to pence):
+the demo business kept its books in pounds until the last day, and the field names stayed.
+
+The Reader (an LLM) only *transcribes* amounts as printed ("$1,312.00").
 This module turns them into pence, and it refuses anything it can't parse
 cleanly instead of guessing.
 """
@@ -20,7 +23,7 @@ class MoneyError(ValueError):
 
 
 def parse_amount(text: str) -> int:
-    """'£1,312.00' -> 131200.  '(42.10)' -> -4210.  Raises MoneyError on anything odd."""
+    """'$1,312.00' -> 131200.  '£40' -> 4000.  '(42.10)' -> -4210.  Raises MoneyError on anything odd."""
     if not isinstance(text, str):
         raise MoneyError(f"expected printed text, got {type(text).__name__}")
     s = text.strip().replace(" ", "").replace(" ", "")
@@ -53,8 +56,19 @@ def try_parse(text: str | None) -> int | None:
         return None
 
 
-def fmt(pence: int, symbol: str = "£") -> str:
-    """131200 -> '£1,312.00'."""
+SYMBOL = "$"  # what fmt() prints. Each run sets it from the owner's rulebook: currency_symbol in policy/rules.toml
+
+
+def use_symbol(symbol: str) -> None:
+    """A run calls this once, with the owner's currency symbol, so every amount it prints uses it."""
+    global SYMBOL
+    if symbol:
+        SYMBOL = symbol
+
+
+def fmt(pence: int, symbol: str | None = None) -> str:
+    """131200 -> '$1,312.00'."""
+    symbol = SYMBOL if symbol is None else symbol
     sign = "-" if pence < 0 else ""
     p = abs(int(pence))
     return f"{sign}{symbol}{p // 100:,}.{p % 100:02d}"

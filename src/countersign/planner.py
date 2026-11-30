@@ -47,7 +47,7 @@ def plan_payment(gross_pence: int, due: date, discount: tuple[int, date] | None,
     when = last_pay_day_on_or_before(due, rules.pay_day) if rules.pay_on_due_date else next_pay_day_on_or_after(
         today, rules.pay_day)
     if when <= today:
-        return PaymentPlan(today, gross_pence, 0, f"due {due:%a %d %b}; paying in tonight's run")
+        return PaymentPlan(today, gross_pence, 0, f"due {due:%a %d %b}; paying in today's run")
     return PaymentPlan(when, gross_pence, 0,
                        f"due {due:%a %d %b}; paying on {when:%a %d %b}, the last pay day before it "
                        f"(the cash stays in the account until then)")

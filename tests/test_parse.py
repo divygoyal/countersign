@@ -37,6 +37,6 @@ def test_ceo_fraud_headers():
 def test_tampered_pdf_hidden_text_is_quarantined():
     p = parse_email(_scenario("tampered").message)
     att = p.attachments[0]
-    assert "£650.00" in att.visible_text and "pre-approved" not in att.visible_text
+    assert "$650.00" in att.visible_text and "pre-approved" not in att.visible_text
     assert any("pre-approved" in h.text for h in att.hidden)
     assert p.tampered
