@@ -1,4 +1,5 @@
-"""Any OpenAI-compatible endpoint: Groq's free tier, NVIDIA NIM, OpenRouter, or a local Ollama.
+"""Any OpenAI-compatible endpoint: Groq's free tier, NVIDIA NIM, OpenRouter, a local Ollama, or our own
+vLLM server on a Modal GPU (deploy/modal_llm.py).
 
 Used for development at zero cost and for the model-swap test (do the guarantees
 still hold with a different, weaker model?). Claude is never called through this
@@ -52,8 +53,11 @@ class OpenAICompatProvider:
         key = os.environ.get("OPENAI_COMPAT_API_KEY") or os.environ.get("GROQ_API_KEY") or "not-needed"
         self.client = openai.AsyncOpenAI(base_url=base, api_key=key, max_retries=3, timeout=120.0)
         default = "openai/gpt-oss-120b" if base == GROQ_URL else "gpt-oss:20b"
-        self.reader_model = os.environ.get("COUNTERSIGN_READER_MODEL") or default
-        self.clerk_model = os.environ.get("COUNTERSIGN_CLERK_MODEL") or default
+        # OPENAI_COMPAT_MODEL names the model for this provider only, in both roles (e.g. our own vLLM server,
+        # deploy/modal_llm.py). COUNTERSIGN_*_MODEL are shared with the Claude provider, so they come second here.
+        own = os.environ.get("OPENAI_COMPAT_MODEL")
+        self.reader_model = own or os.environ.get("COUNTERSIGN_READER_MODEL") or default
+        self.clerk_model = own or os.environ.get("COUNTERSIGN_CLERK_MODEL") or default
         # gpt-oss spends most of its output on hidden reasoning; free tiers cap tokens per day
         self.reasoning = os.environ.get("COUNTERSIGN_OPENAI_REASONING_EFFORT", "low")
 
