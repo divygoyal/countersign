@@ -221,7 +221,7 @@ class TelegramBot:
         if tag != self.tag:
             self.rt.trace.emit("telegram.ignored", why="a button on an alert from an earlier run")
             await self._call("answerCallbackQuery", callback_query_id=q.get("id"), show_alert=True,
-                             text="That alert is from an earlier night. Nothing was done.")
+                             text="That alert is from an earlier run. Nothing was done.")
             return
         result = await handle_command(self.rt, cmd, via="telegram")
         await self._call("answerCallbackQuery", callback_query_id=q.get("id"), show_alert=result != "approved",

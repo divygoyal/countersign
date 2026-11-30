@@ -100,7 +100,7 @@ def create_dashboard(hub: Hub, control: ControlPlane, approve_fn=None, mail_stor
     @app.post("/api/stop")
     def stop() -> dict:
         if approve_fn is None:  # a replay: pressing STOP here must not kill the next real run
-            raise HTTPException(409, "this is a replay of a recorded night: nothing is running to stop")
+            raise HTTPException(409, "this is a replay of a recorded run: nothing is running to stop")
         st = control.kill("STOP pressed on the dashboard", "dashboard")
         return {"state": st.state, "reason": st.reason}
 

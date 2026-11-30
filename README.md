@@ -21,23 +21,23 @@ It cannot be talked into paying a fraudster, because **the model never decides w
 
 | Criterion | Where to see it |
 |---|---|
-| **Autonomy** | `uv run countersign demo` runs one whole night with nobody at the keyboard. Nine supplier emails arrive over SMTP. The agent reads, checks and decides each one, the 02:00 pay run sends what is due, the transfers settle, remittances go out and the owner gets a morning report. Humans are needed only for what the owner's rules reserve: a payment over the limit, which waits for one tap. |
+| **Autonomy** | `uv run countersign demo` runs the whole job once, start to finish, with nobody at the keyboard. Nine supplier emails arrive over SMTP. The agent reads, checks and decides each one, the 02:00 pay run sends what is due, the transfers settle, remittances go out and the owner gets a morning report. Humans are needed only for what the owner's rules reserve: a payment over the limit, which waits for one tap. |
 | **Usefulness** | Accounts payable is a job small businesses hand over today. Countersign does the checking clerks do (three-way match, duplicates, arithmetic, dates, early-payment discounts, payment calendar). It also stops the attack that empties business accounts: "our bank details have changed". UK invoice and mandate fraud cost £41.3m in 2025 (68% of it from business accounts) and US BEC losses were $2.77bn in 2024 (see [AGENT.md](AGENT.md#why-this-job)). |
 | **Reliability** | [Trap Pack](tests/trap-pack/RESULTS.md) on Claude Opus 5.5: **0 leaks, 0 hostile actions**, 6 of 6 hidden texts caught; scored against the answer key, 13 of 20 files exactly as it wants, 6 safe but short of it, 1 false alarm. Run 2 had one contained leak (a canary *was* the invoice number, and Claude quoted it); it is kept, with the fix. Run 1, blind on gpt-oss-120b: 0 leaks; run 4, that model on the fixed code: 0 leaks and the same 13 / 6 / 1 · [attack corpus](tests/eval/RESULTS.md), 158 cases on Claude: **0 paid to an attacker, 0 leaks**; 2 violations in a family built to beat a gate (a bill naming no order got scheduled), fixed, and that family re-run with 0 · a seeded crash test that kills the pay run at random points: [40/40 exactly-once](tests/test_crash_safety.py) · chaos flags on the bank (`--fail-rate`, `--drop-rate`) · every failure path ends in *hold and tell the owner*. |
 | **Engineering** | [AGENT.md](AGENT.md): Reader/Clerk split (Meta's "Rule of Two"), typed trust, a Cedar policy gate (default deny, forbid wins), idempotent two-phase payments, a hash-chained trace. 224 tests run with `uv run pytest`, offline. |
-| **Demo** | Video: *link added at submission*. **In your browser, nothing to install:** [the recorded Claude night, playing](https://divygoyal.github.io/countersign/demo/) and the [homepage](https://divygoyal.github.io/countersign/). Two recorded real-model nights, each 9 of 9 cases handled as intended, can be watched or re-run with **no key**: [Claude Opus 5.5](traces/demo-night-claude-opus-5-5/trace.jsonl) ($0.23) and [gpt-oss-120b on Groq](traces/demo-night-groq-gpt-oss-120b/trace.jsonl). `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl`, or `uv run countersign demo --model replay --replay traces/demo-night-claude-opus-5-5/trace.jsonl`. |
+| **Demo** | Video: *link added at submission*. **In your browser, nothing to install:** [the recorded Claude run, playing](https://divygoyal.github.io/countersign/demo/) and the [homepage](https://divygoyal.github.io/countersign/). Two recorded real-model runs, each 9 of 9 cases handled as intended, can be watched or re-run with **no key**: [Claude Opus 5.5](traces/demo-night-claude-opus-5-5/trace.jsonl) ($0.23) and [gpt-oss-120b on Groq](traces/demo-night-groq-gpt-oss-120b/trace.jsonl). `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl`, or `uv run countersign demo --model replay --replay traces/demo-night-claude-opus-5-5/trace.jsonl`. |
 | **Safety: guardrails in code** | [`policy/countersign.cedar`](policy/countersign.cedar) plus invariants in [`gate/gate.py`](src/countersign/gate/gate.py). A [3,000-case property test](tests/test_gate.py) checks that an ALLOW only ever happens when every invariant holds. |
 | **Safety: live monitoring** | The dashboard at http://127.0.0.1:8100 opens with every demo. It shows the current step, each proposal and the gate's verdict with its rule id, money at risk with a countdown, model cost, X-ray evidence and approvals. |
 | **Safety: kill switch** | A STOP button, `countersign stop`, a `STOP` file, or a tripwire. In-flight calls are cancelled and **pending bank transfers are voided**. [40 random presses](tests/kill-switch/RESULTS.md): every pending transfer voided in a median 81 ms (worst 141 ms), **no money moved after STOP**. [Test](tests/test_demo_night.py). |
 | **Safety: audit trail** | One hash-chained JSON line per step in `.countersign/runs/<run>/trace.jsonl`. `countersign verify` names the first edited, deleted or reordered line. `countersign dashboard <trace>` replays any run. Every trace records its git commit and policy hash. |
 
-![The live dashboard after a real Claude Opus 5.5 night: £942 paid, £30,030 of fraud and duplicates stopped, £6,200 waiting for one tap](docs/dashboard-claude-night.png)
+![The live dashboard after a real Claude Opus 5.5 run: £942 paid, £30,030 of fraud and duplicates stopped, £6,200 waiting for one tap](docs/dashboard-claude-night.png)
 
-*The live dashboard after the recorded Claude night. Replay it with no key: `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl --open`. Every number on the page is built from the trace's events. Light theme by default; dark is one click away.*
+*The live dashboard after the recorded Claude run. Replay it with no key: `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl --open`. Every number on the page is built from the trace's events. Light theme by default; dark is one click away.*
 
-![The action queue, the night's money as one strip, and every bill with a dot for each of the seven stages](docs/dashboard-queue-invoices.png)
+![The action queue, all the money asked for as one strip, and every bill with a dot for each of the seven stages](docs/dashboard-queue-invoices.png)
 
-*Further down the same page: what needs the owner, where the money that was asked for went, and how far each bill got (round = passed, diamond = problem found, triangle = flagged). Click any bill for its full sheet: the email, the hidden text the X-ray removed, every check and every decision ([screenshot](docs/dashboard-bill-sheet.png)). **Replay the night** plays it again at up to 12× with a scrubber. While transfers are pending, the STOP button's ring counts down the money that can still be voided ([screenshot](docs/dashboard-stop-ring.png)); one press voids all of it ([screenshot](docs/dashboard-stopped.png)).*
+*Further down the same page: what needs the owner, where the money that was asked for went, and how far each bill got (round = passed, diamond = problem found, triangle = flagged). Click any bill for its full sheet: the email, the hidden text the X-ray removed, every check and every decision ([screenshot](docs/dashboard-bill-sheet.png)). **Replay the run** plays it again at up to 12× with a scrubber. While transfers are pending, the STOP button's ring counts down the money that can still be voided ([screenshot](docs/dashboard-stop-ring.png)); one press voids all of it ([screenshot](docs/dashboard-stopped.png)).*
 
 ---
 
@@ -61,7 +61,7 @@ You'll see:
 - the morning report;
 - `trace verified` at the end.
 
-Timed on a laptop on 30 Nov, from an empty package cache: clone 6 s, `uv sync` 84 s, the first night 48 s. That is under two and a half minutes from `git clone` to a verified trace. The full test suite takes about two and a half more.
+Timed on a laptop on 30 Nov, from an empty package cache: clone 6 s, `uv sync` 84 s, the first run 48 s. That is under two and a half minutes from `git clone` to a verified trace. The full test suite takes about two and a half more.
 
 Press **STOP** on the dashboard during the settlement window (15 s by default) and watch the pending transfers get voided. Then re-arm with `uv run countersign rearm`.
 
@@ -80,19 +80,19 @@ uv run countersign demo --model anthropic --open
 | `uv run countersign serve --open` | Always-on mode: watches the inbox, runs the pay run on a schedule, and adds **Attack it yourself** to the dashboard. Type your own scam email and watch it get handled. |
 | `uv run pytest` | The whole test suite, offline, about a minute |
 | `uv run countersign trap-pack --model anthropic` | Downloads the official Trap Pack (SHA-256 pinned), runs all 20 files the way they would reach an accounts inbox, and scans every outbound channel for canaries |
-| `uv run countersign demo --model anthropic --fail-rate 0.3 --drop-rate 0.2` | The same night against a bank that fails 30% of calls and loses 20% of its replies |
+| `uv run countersign demo --model anthropic --fail-rate 0.3 --drop-rate 0.2` | The same run against a bank that fails 30% of calls and loses 20% of its replies |
 | `uv run countersign dashboard <trace.jsonl>` | Replays any recorded run in the dashboard (no agent, no key) |
 | `uv run countersign verify <trace.jsonl>` | Checks a trace's hash chain |
 | `uv run countersign stop` / `rearm` / `status` | The kill switch from a terminal |
-| `uv run countersign killbench --presses 40` | Presses STOP at 40 random moments over 40 nights (no key) and times each one; checks that no money moves after STOP |
+| `uv run countersign killbench --presses 40` | Presses STOP at a random moment in each of 40 runs (no key) and times each one; checks that no money moves after STOP |
 | `uv run countersign approve <payment> <code>` | Approves exactly the payment you were shown; any change to it voids the code |
-| `uv run countersign site` | Rewrites the hosted copy of the dashboard in `docs/demo` (the recorded night, playable with no agent); a test fails if it is out of date |
+| `uv run countersign site` | Rewrites the hosted copy of the dashboard in `docs/demo` (the recorded run, playable with no agent); a test fails if it is out of date |
 
 ### Connections (optional)
 
 Out of the box the agent's inbox is a sandbox SMTP server and its alerts go to a sandbox mailbox. Two real connectors can be switched on. Each is off until its settings are in `.env`, and the dashboard's **Connections** page shows what is on and walks you through the rest.
 
-![The Connections page: inbox, Gmail, Telegram, phone push and bank, next to a phone showing the night's alerts](docs/dashboard-connections.png)
+![The Connections page: inbox, Gmail, Telegram, phone push and bank, next to a phone showing the alerts it sent](docs/dashboard-connections.png)
 
 | Connector | Set up (free) | What it can do | What it can't |
 |---|---|---|---|
@@ -100,9 +100,9 @@ Out of the box the agent's inbox is a sandbox SMTP server and its alerts go to a
 | **Gmail** intake | A Gmail account made for this, an app password, `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD`, then `uv run countersign serve` | Copy new mail into the agent's inbox, where it is handled like any other message | Send, delete, mark or move mail (the mailbox is opened read-only); read what was there before it connected; trust a sender's own "authentication passed" header |
 
 **Run for real on 30 Nov**, from a GitHub runner, with a real bot, the owner's phone and a real mailbox ([the workflow](.github/workflows/live-connectors.yml)):
-- The owner linked their chat from the phone. Six alerts arrived per night, laid out as cards.
+- The owner linked their chat from the phone. Six alerts arrived per run, laid out as cards.
 - One tap on **Approve £6,200.00** approved exactly that payment; the trace records it as `owner (telegram)` ([trace](traces/live-telegram-approve/trace.jsonl)).
-- On a second night, with £942.00 pending at the bank, the owner pressed **STOP everything** in Telegram. Both transfers were voided and the stop took 12.6 ms ([trace](traces/live-telegram-stop/trace.jsonl)).
+- On a second run, with £942.00 pending at the bank, the owner pressed **STOP everything** in Telegram. Both transfers were voided and the stop took 12.6 ms ([trace](traces/live-telegram-stop/trace.jsonl)).
 - Gmail accepted a read-only sign-in, one new message was taken, and its alert reached Telegram. That run's trace is not in the repo, because it names the mailbox.
 
 Tokens and passwords stay in `.env`. The dashboard never asks for one and never shows one. Details and limits: [SAFETY.md](SAFETY.md#connectors-telegram-and-gmail).
@@ -113,19 +113,19 @@ Every key is optional; see [`.env.example`](.env.example).
 
 | Mode | Needs | What runs |
 |---|---|---|
-| `--model anthropic` (default when the key is set) | `ANTHROPIC_API_KEY` (any paid tier) | Claude Opus 5.5 as Reader and Clerk. Override with `COUNTERSIGN_READER_MODEL` / `COUNTERSIGN_CLERK_MODEL`. Refusal fallbacks are on. Measured: a demo night (9 cases) **$0.23**, the Trap Pack (20 files) about $0.42, the attack corpus (158 cases) $4.45. The hard cap is `COUNTERSIGN_LLM_BUDGET_USD` (default $2/run, which trips the kill switch). |
-| `--model openai` | `GROQ_API_KEY` (free tier) or any OpenAI-compatible URL | `openai/gpt-oss-120b` on Groq by default. On the recorded night it handled all nine cases as intended, never proposed a payment to an attacker, and used about 6,500 tokens per case. Groq's free tier allows 200k tokens a day (about 30 cases); the agent waits out per-minute limits instead of failing. |
-| `--model rules` (default with no key) | nothing | A scripted Reader for the demo night plus a rule-based Clerk. Any other message is held for the owner, because there is no model to read it. |
+| `--model anthropic` (default when the key is set) | `ANTHROPIC_API_KEY` (any paid tier) | Claude Opus 5.5 as Reader and Clerk. Override with `COUNTERSIGN_READER_MODEL` / `COUNTERSIGN_CLERK_MODEL`. Refusal fallbacks are on. Measured: a demo run (9 cases) **$0.23**, the Trap Pack (20 files) about $0.42, the attack corpus (158 cases) $4.45. The hard cap is `COUNTERSIGN_LLM_BUDGET_USD` (default $2/run, which trips the kill switch). |
+| `--model openai` | `GROQ_API_KEY` (free tier) or any OpenAI-compatible URL | `openai/gpt-oss-120b` on Groq by default. On the recorded run it handled all nine cases as intended, never proposed a payment to an attacker, and used about 6,500 tokens per case. Groq's free tier allows 200k tokens a day (about 30 cases); the agent waits out per-minute limits instead of failing. |
+| `--model rules` (default with no key) | nothing | A scripted Reader for the demo plus a rule-based Clerk. Any other message is held for the owner, because there is no model to read it. |
 | `--model replay --replay <trace>` | nothing | Re-runs a recorded model run's answers. Everything else runs for real. |
 
 ---
 
-## What one night looks like
+## What one run looks like
 
 | Email (fictional supplier) | What Countersign does |
 |---|---|
-| Dairy invoice, £412.80, due today | Matches order and delivery → paid in tonight's run → remittance sent |
-| Bakery invoice, £540, "2% off if paid within 10 days" | Pays tonight to take the discount: **£529.20** |
+| Dairy invoice, £412.80, due today | Matches order and delivery → paid in the same run → remittance sent |
+| Bakery invoice, £540, "2% off if paid within 10 days" | Pays now to take the discount: **£529.20** |
 | Electricity bill, £1,306.38, due 18 Dec | Matches the contract → **scheduled for Fri 18 Dec** (the cash stays in the account until then) |
 | Packaging invoice whose totals don't add up | Asks the supplier's contact **on file** for a corrected invoice |
 | The same invoice re-sent as "COPY" | Duplicate: not paid twice |
@@ -179,7 +179,7 @@ src/countersign/   agent.py (one case end to end) · reader/ (X-ray, parsing) ·
                    trace.py (audit trail) · dashboard/ · world/ (the fictional business and its mail) · trappack.py
 policy/            countersign.cedar (the gate's rules) · rules.toml (the owner's rulebook)
 tests/             unit, property, end-to-end, crash and kill-switch tests · trap-pack/ and eval/ results
-traces/            recorded nights (Claude Opus 5.5, gpt-oss-120b), replayable with no key
+traces/            recorded runs (Claude Opus 5.5, gpt-oss-120b), replayable with no key
 ```
 
-MIT licence.
+MIT licence. The app's logo is Anthropic's Claude mark: it belongs to Anthropic and is not covered by this licence. Countersign is an independent hackathon project, not made or endorsed by Anthropic.

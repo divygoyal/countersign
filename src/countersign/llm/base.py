@@ -85,7 +85,7 @@ class Provider(Protocol):
 def label(provider: Any) -> str:
     """How a run is labelled in its trace: never let a test double pass for a model."""
     if provider.name == "rules":
-        return "rules-only (no model): scripted Reader for the demo night + rule-based Clerk"
+        return "rules-only (no model): scripted Reader for the demo + rule-based Clerk"
     if provider.name == "replay":
         return f"REPLAY of recorded model answers ({provider.clerk_model})"
     return f"{provider.name}: reader={provider.reader_model}, clerk={provider.clerk_model}"

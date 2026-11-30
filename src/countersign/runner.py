@@ -337,7 +337,7 @@ async def run_demo(home: Path, model: str = "auto", replay: str | None = None, w
         if start_delay:
             await asyncio.sleep(start_delay)
         rt, store, ledger = sb.rt, sb.store, sb.rt.ledger
-        say(f"Countersign demo night  |  run {sb.run_id}")
+        say(f"Countersign demo  |  run {sb.run_id}")
         say(f"  model: {label(sb.provider)}")
         say(f"  trace: {sb.run_dir / 'trace.jsonl'}")
         say("  kill switch: run `countersign stop` in another terminal at any time\n")

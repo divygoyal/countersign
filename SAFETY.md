@@ -44,7 +44,7 @@ The short version:
 - **Proof:**
   - a 3,000-case property test showing that ALLOW implies every invariant ([`tests/test_gate.py`](tests/test_gate.py));
   - typed-trust tests ([`tests/test_trust.py`](tests/test_trust.py));
-  - the end-to-end night with assertions on every outbound email ([`tests/test_demo_night.py`](tests/test_demo_night.py)).
+  - the end-to-end run with assertions on every outbound email ([`tests/test_demo_night.py`](tests/test_demo_night.py)).
 
 ## Bonus 2: live monitoring
 
@@ -57,7 +57,7 @@ The short version:
 - approvals;
 - whether the page still has its connection to the agent. If it is lost mid-run, the page says so and names `countersign stop` as the way to stop.
 
-When a night has ended, **Replay the night** plays it again in the page at up to 12×, with a scrubber that marks where each email arrived.
+When a run has ended, **Replay the run** plays it again in the page at up to 12×, with a scrubber that marks where each email arrived.
 
 `countersign dashboard <trace>` replays any recorded run at its original pace.
 
@@ -123,7 +123,7 @@ Both are optional and off until their settings are in `.env`. Neither can move m
 
 What this does not cover: an app password can do more than read (Google offers no narrower one for IMAP), so the limit is in our code, not in Google's permissions. Telegram can read the alerts and the approval codes that pass through it.
 
-Both connectors were tested against fakes first, then run against the real services on 30 Nov: a chat linked from a phone, an approval by one tap, a STOP by one tap that voided £942.00 pending at the bank, and one new message read from a real inbox. The two Telegram nights are in [`traces/live-telegram-approve`](traces/live-telegram-approve/trace.jsonl) and [`traces/live-telegram-stop`](traces/live-telegram-stop/trace.jsonl). The first live run also showed two things tests had not: alerts read as a wall of text in a chat (they are cards now), and an owner who pressed Start without the link saw nothing happen (the bot now says how linking works).
+Both connectors were tested against fakes first, then run against the real services on 30 Nov: a chat linked from a phone, an approval by one tap, a STOP by one tap that voided £942.00 pending at the bank, and one new message read from a real inbox. The two Telegram runs are in [`traces/live-telegram-approve`](traces/live-telegram-approve/trace.jsonl) and [`traces/live-telegram-stop`](traces/live-telegram-stop/trace.jsonl). The first live run also showed two things tests had not: alerts read as a wall of text in a chat (they are cards now), and an owner who pressed Start without the link saw nothing happen (the bot now says how linking works).
 
 ## Known gaps (honest)
 

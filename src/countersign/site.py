@@ -22,7 +22,7 @@ MARK = "<script>\n/* ============ icons (Lucide paths"  # where the page's own s
 SETTINGS = {
     "trace": "trace.jsonl",
     "repo": "https://github.com/divygoyal/countersign",
-    "note": "Claude Opus 5.5 handled nine supplier emails, and three of them were attacks. "
+    "note": "Claude Opus 5.5 handled nine supplier emails on its own while the owner was asleep, and three of them were attacks. "
             "STOP and approvals work when you run it yourself.",
 }
 

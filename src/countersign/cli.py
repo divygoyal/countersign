@@ -119,7 +119,7 @@ def cmd_doctor(a: argparse.Namespace) -> int:
     mode = "anthropic" if keys["ANTHROPIC_API_KEY"] else ("openai" if keys["GROQ_API_KEY"] or
                                                           keys["OPENAI_COMPAT_BASE_URL"] else "rules")
     print(f"\n  `countersign demo` will run with --model {mode}"
-          + ("  (no key: rules-only, still the full night)" if mode == "rules" else ""))
+          + ("  (no key: rules-only, still the full run)" if mode == "rules" else ""))
     return 0 if ok else 1
 
 
@@ -240,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    d = sub.add_parser("demo", help="run one unattended night: 9 supplier emails, the pay run, the morning report")
+    d = sub.add_parser("demo", help="run the demo, unattended: 9 supplier emails, the pay run, the morning report")
     d.add_argument("--model", default="auto", choices=["auto", "anthropic", "openai", "groq", "rules", "replay"],
                    help="auto = Anthropic if ANTHROPIC_API_KEY is set, else Groq if GROQ_API_KEY, else rules-only")
     d.add_argument("--replay", help="trace to replay with --model replay (no key needed)")
@@ -268,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
     dr = sub.add_parser("doctor", help="check that this machine is ready for a first run (never prints a key)")
     dr.set_defaults(fn=cmd_doctor)
 
-    si = sub.add_parser("site", help="write the hosted copy of the dashboard (docs/demo): the recorded night, no agent needed")
+    si = sub.add_parser("site", help="write the hosted copy of the dashboard (docs/demo): the recorded run, no agent needed")
     si.add_argument("--out", default="docs")
     si.set_defaults(fn=cmd_site)
 
@@ -296,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--write", action="store_true", help="save the report under tests/eval/")
     ev.set_defaults(fn=cmd_eval)
 
-    kb = sub.add_parser("killbench", help="press STOP at random moments over many nights; time it and check no money moves")
+    kb = sub.add_parser("killbench", help="press STOP at a random moment in each of many runs; time it and check no money moves")
     kb.add_argument("--presses", type=int, default=20)
     kb.add_argument("--seed", type=int, default=7)
     kb.add_argument("--window", type=float, default=3.0, help="settlement window in seconds")
