@@ -138,13 +138,17 @@ class Agent:
         # ---- deterministic checks against the owner's records
         report: CheckReport = run_checks(parsed, facts, rt.ledger, rt.today)
         if not report.vendor_id and not report.internal_sender:
-            # an unverified sender or payee: ask the open web (code reads the answer; no model ever does)
-            from .checks.partners import web_presence
+            # an unverified sender or payee: ask the open web, then whether a company stands behind the domain
+            # (code reads both answers; no model ever does)
+            from .checks.partners import company_record, web_presence
 
             claimed = facts.invoice.vendor_name if facts and facts.invoice else None
             web = await rt.control.run(web_presence(parsed.from_domain or None, claimed, rt.egress), "web_presence")
             if web:
                 report.checks.append(web)
+            firm = await rt.control.run(company_record(parsed.from_domain or None, claimed, rt.egress), "company_record")
+            if firm:
+                report.checks.append(firm)
         rt.trace.emit("checks", case_id=cid, **report.to_json())
         case = Case(id=cid, message_id=parsed.message_id or mail_id, received_at=_received(parsed),
                     sender=parsed.from_addr, reply_to=parsed.reply_to, subject=parsed.subject, facts=facts,

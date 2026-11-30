@@ -55,7 +55,7 @@ Anything unclear goes to the same safe default: a model error, a refusal, a Cler
 
 The pay run's `release_transfer` is decided by R1–R3 and A5: the payee is still the vendor master's, the supplier is not frozen, and the amount is at most the bill.
 
-**One call out besides the model.** When a sender or payee isn't on file, code asks Keenable's web search whether the domain exists anywhere on the web ([`checks/partners.py`](src/countersign/checks/partners.py)). Only the domain is sent; no account or key is needed; the answer becomes a pass or a warning in code and never reaches a model; a failure is a skip, never a pass. `COUNTERSIGN_OFFLINE=1` turns it off, and the tests always do.
+**Two calls out besides the model.** When a sender or payee isn't on file, code asks Keenable's web search whether the domain exists anywhere on the web, and Treg's company lookup whether a real company stands behind it ([`checks/partners.py`](src/countersign/checks/partners.py)). Only the domain is sent (or, with no domain, the company name); Keenable needs no key and Treg needs `TREG_TOKEN`; each answer becomes a pass or a warning in code and never reaches a model; a failure is a skip, never a pass. `COUNTERSIGN_OFFLINE=1` turns both off, and the tests always do.
 
 ## The owner's rulebook ([`policy/rules.toml`](policy/rules.toml))
 

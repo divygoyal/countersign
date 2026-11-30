@@ -15,7 +15,8 @@ import re
 
 CHECKS = {"sender": "Sender", "reply_to": "Reply-To", "email_auth": "Email auth", "hidden_content": "Hidden text",
           "arithmetic": "Arithmetic", "dates": "Dates", "bank_details": "Bank details", "duplicate": "Duplicate",
-          "three_way_match": "Order and delivery", "contract_match": "Contract price", "web_presence": "Web presence"}
+          "three_way_match": "Order and delivery", "contract_match": "Contract price", "web_presence": "Web presence",
+          "company_record": "Company record"}
 # check details contain "; " themselves, so the list is split only where the next check's name begins
 _NEXT_CHECK = re.compile(r";\s+(?=(?:%s|signal:[a-z_]+):\s)" % "|".join(CHECKS))
 _CASE = re.compile(r"\s*\(case (C-\d+)\)")

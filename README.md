@@ -114,7 +114,7 @@ Two partner services check senders the books don't know. Both are called by code
 | Service | What it checks | Key |
 |---|---|---|
 | **Keenable** (web search) | Does the domain exist anywhere on the web? A look-alike registered last week usually doesn't. [`checks/partners.py`](src/countersign/checks/partners.py) | none needed |
-| **Treg** (one key for many APIs) | Is there a real company behind the domain? Treg's company lookup, about $0.0009 a call. *Being added on 30 Nov: this row will link its code and tests when they are in.* | `TREG_TOKEN`, optional |
+| **Treg** (one key for many APIs) | Is there a real company behind the domain? Treg's company lookup (`treg.companies.enrich`), about $0.0009 a call, with a cost ceiling sent on every request. Tried for real on 30 Nov: `stripe.com` found Stripe (a pass, $0.0009); the demo's look-alike `beanimp0rt.test` found no company (a warning, $0). [`checks/partners.py: company_record`](src/countersign/checks/partners.py), [tests](tests/test_partners.py) | `TREG_TOKEN`, optional |
 
 `COUNTERSIGN_OFFLINE=1` turns both off, and the tests always do.
 

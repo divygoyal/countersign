@@ -39,7 +39,7 @@ from .world.scenarios import ATTACKER_ACCOUNTS, NIGHT, demo_night
 from .world.seed import ROOT, build_world
 
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "api.anthropic.com", "api.groq.com", "integrate.api.nvidia.com",
-                 "openrouter.ai", "api.keenable.ai", "ntfy.sh", "api.telegram.org", "imap.gmail.com"}
+                 "openrouter.ai", "api.keenable.ai", "treg.to", "ntfy.sh", "api.telegram.org", "imap.gmail.com"}
 
 
 def free_port() -> int:

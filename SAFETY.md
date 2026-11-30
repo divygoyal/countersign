@@ -46,7 +46,7 @@ The short version:
   - typed-trust tests ([`tests/test_trust.py`](tests/test_trust.py));
   - a rogue-Clerk test that tries to pay every bill, with the gate on and with its policy switched off: $0 and $8,030 paid against the owner's rules, and no transfer to an attacker either way ([`tests/rogue-clerk/RESULTS.md`](tests/rogue-clerk/RESULTS.md));
   - the end-to-end run with assertions on every outbound email ([`tests/test_demo_night.py`](tests/test_demo_night.py)).
-- **One call out besides the model:** a web search on the domain of a sender or payee that isn't on file (Keenable, no account). Only the domain is sent, the answer never reaches a model, and a failure is a skip. `COUNTERSIGN_OFFLINE=1` turns it off.
+- **Two calls out besides the model:** a web search (Keenable, no account) and a company lookup (Treg, `TREG_TOKEN`, a cost ceiling on every call) on the domain of a sender or payee that isn't on file. Only the domain is sent, the answers never reach a model, a reply that repeats the key is dropped, and a failure is a skip. `COUNTERSIGN_OFFLINE=1` turns both off.
 
 ## Bonus 2: live monitoring
 
