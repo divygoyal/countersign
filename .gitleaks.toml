@@ -1,0 +1,13 @@
+# gitleaks: every default rule, plus two shapes in the simulated-month evidence that the generic rule
+# mistakes for API keys. Neither is a secret: each email's id in an answer key ("key": "d05-dairy-HF-6012")
+# and the sha256 digest of an answer key. Real keys live only in .env, which git ignores.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "answer-key email ids and answer-key sha256 digests"
+regexTarget = "match"
+regexes = [
+  '''key":\s*"d\d{2}-[A-Za-z0-9._-]+"''',
+  '''answer_key_sha256":\s*"[0-9a-f]{64}"''',
+]
