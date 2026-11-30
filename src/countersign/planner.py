@@ -3,7 +3,8 @@
   * Pay on the last pay day on or before the due date: money stays in the account longest.
   * Exception: if the supplier offers an early-payment discount and the owner allows it,
     pay on the last pay day that still earns the discount.
-  * A bill already due (or due before the next pay day) goes in today's run.
+  * A bill already due (or due before the next pay day) goes in today's run. On a weekend or a bank
+    holiday there is no run, so it goes in the next business day's run.
   * The bank moves no money at weekends or on the owner's bank holidays: a date that lands on one
     moves to the business day before, so the bill is still paid on time.
 Every decision carries a plain-English reason that ends up in the trace and the digest.
@@ -31,6 +32,12 @@ def next_pay_day_on_or_after(d: date, pay_day: str) -> date:
 def business_day_on_or_before(d: date, holidays) -> date:
     while d.weekday() >= 5 or d in holidays:
         d -= timedelta(days=1)
+    return d
+
+
+def business_day_on_or_after(d: date, holidays) -> date:
+    while d.weekday() >= 5 or d in holidays:
+        d += timedelta(days=1)
     return d
 
 
@@ -62,7 +69,14 @@ def plan_payment(gross_pence: int, due: date, discount: tuple[int, date] | None,
         today, rules.pay_day)
     when, note = open_day(when)
     if when <= today:
-        return PaymentPlan(today, gross_pence, 0, f"due {due:%a %d %b}; paying in today's run")
+        run = business_day_on_or_after(today, holidays)
+        if run == today:
+            return PaymentPlan(today, gross_pence, 0, f"due {due:%a %d %b}; paying in today's run")
+        # An overdue bill that arrived on a Saturday used to be planned for that Saturday: a day with no pay
+        # run, so the money left on the Monday while the daily cap had counted it against the Saturday.
+        return PaymentPlan(run, gross_pence, 0,
+                           f"due {due:%a %d %b}; the bank moves no money on {today:%a %d %b}, so paying in the "
+                           f"next run, {run:%a %d %b}")
     if note:
         return PaymentPlan(when, gross_pence, 0,
                            f"due {due:%a %d %b}; paying on {when:%a %d %b}, the business day before the pay day"

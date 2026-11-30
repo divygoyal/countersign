@@ -30,6 +30,24 @@ def test_a_discount_deadline_on_a_bank_holiday_still_earns_the_discount():
     assert "Fri 01 Jan is a bank holiday" in plan.why
 
 
+def test_an_overdue_bill_that_arrives_on_a_weekend_goes_in_the_next_business_days_run():
+    """Found while building the simulated month: a bill already due that arrived on a Saturday was planned
+    for that Saturday, a day with no pay run (and its amount counted against the wrong day's cap)."""
+    plan = plan_payment(32_000, date(2026, 12, 4), None, date(2026, 12, 5), RULES)  # due Fri, arrives Sat
+    assert plan.pay_on == date(2026, 12, 7) and plan.discount_pence == 0  # Mon 7 Dec
+    assert "next run, Mon 07 Dec" in plan.why
+
+
+def test_an_overdue_bill_on_christmas_day_waits_for_the_first_business_day_after_it():
+    plan = plan_payment(32_000, date(2026, 12, 20), None, date(2026, 12, 25), RULES)  # Fri 25 Dec, holiday
+    assert plan.pay_on == date(2026, 12, 29)  # Sat, Sun, then Mon 28 Dec is a bank holiday too
+
+
+def test_an_overdue_bill_on_a_business_day_still_goes_in_todays_run():
+    plan = plan_payment(32_000, date(2026, 12, 1), None, TODAY, RULES)
+    assert plan.pay_on == TODAY and plan.why.endswith("paying in today's run")
+
+
 def test_a_rulebook_without_holidays_keeps_the_old_calendar():
     plain = RULES.model_copy(update={"bank_holidays": []})
     assert plan_payment(620_000, date(2026, 12, 27), None, TODAY, plain).pay_on == date(2026, 12, 25)

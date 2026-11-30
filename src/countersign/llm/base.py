@@ -84,6 +84,9 @@ class Provider(Protocol):
 
 def label(provider: Any) -> str:
     """How a run is labelled in its trace: never let a test double pass for a model."""
+    own = getattr(provider, "label", None)
+    if isinstance(own, str) and own:  # a provider that names itself exactly (e.g. the month's oracle reader)
+        return own
     if provider.name == "rules":
         return "rules-only (no model): scripted Reader for the demo + rule-based Clerk"
     if provider.name == "replay":

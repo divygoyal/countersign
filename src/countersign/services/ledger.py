@@ -94,6 +94,26 @@ class Ledger:
                                  (c.id, c.vendor_id, c.model_dump_json()))
             self._db.execute("COMMIT")
 
+    def add_purchase_order(self, po: PurchaseOrder) -> None:
+        """Staff raised an order during a run (a simulated month enters each day's orders before that day's
+        mail). Unlike `seed`, an existing order is never replaced: bills may already be matched against it."""
+        try:
+            with self._lock:
+                self._db.execute("INSERT INTO purchase_orders VALUES(?,?,?)", (po.id, po.vendor_id, po.model_dump_json()))
+        except sqlite3.IntegrityError as e:
+            raise ValueError(f"purchase order {po.id} is already in the books") from e
+
+    def add_receipt(self, receipt: GoodsReceipt) -> None:
+        """Staff recorded a delivery during a run, against an order already in the books."""
+        if self.purchase_order(receipt.po_id) is None:
+            raise KeyError(f"goods receipt {receipt.id} is for {receipt.po_id}, which is not in the books")
+        try:
+            with self._lock:
+                self._db.execute("INSERT INTO receipts VALUES(?,?,?)",
+                                 (receipt.id, receipt.po_id, receipt.model_dump_json()))
+        except sqlite3.IntegrityError as e:
+            raise ValueError(f"goods receipt {receipt.id} is already in the books") from e
+
     # ---------------------------------------------------------------- reads (plain records)
 
     def _one(self, sql: str, args: tuple) -> str | None:

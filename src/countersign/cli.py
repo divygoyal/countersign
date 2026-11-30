@@ -328,8 +328,10 @@ def main(argv: list[str] | None = None) -> int:
     st = sub.add_parser("status", help="show the kill switch state")
     st.set_defaults(fn=cmd_status)
 
+    from .month import register as month_command
     from .scorecard import register as scorecard_command
 
+    month_command(sub)
     scorecard_command(sub)
 
     a = p.parse_args(argv)
