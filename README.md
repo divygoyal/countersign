@@ -2,7 +2,17 @@
 
 **Accounts payable for small businesses: purchase orders, deliveries, supplier bank changes. Autopay with a security guard.**
 
-Countersign is an unattended accounts-payable agent. Overnight it:
+![The Countersign dashboard after a real Claude Opus 5.5 run: $942 paid, $30,030 of fraud and duplicates stopped, $6,200 waiting for one tap](docs/dashboard-claude-night.png)
+
+<p>
+  <a href="docs/dashboard-queue-invoices.png"><img src="docs/dashboard-queue-invoices.png" width="32%" alt="The action queue, all the money asked for as one strip, and every bill with a dot for each of the seven stages"></a>
+  <a href="docs/dashboard-bill-sheet.png"><img src="docs/dashboard-bill-sheet.png" width="32%" alt="One bill's full sheet: a fraud attempt from a look-alike domain, the hidden text the X-ray removed, every check"></a>
+  <a href="docs/dashboard-connections.png"><img src="docs/dashboard-connections.png" width="32%" alt="Connections: Gmail, Telegram and phone push, next to the owner's phone showing the alerts"></a>
+</p>
+
+*The live dashboard after a recorded Claude run; every number on it is built from the run's trace. Below: the action queue and every bill's stages, one fraud bill's full sheet, and the owner's phone. [Watch it play in your browser](https://divygoyal.github.io/countersign/demo/), nothing to install, or replay it locally with no key: `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl --open`.*
+
+Countersign is an unattended accounts-payable agent. On its own, it:
 - reads every supplier bill that lands in the accounts inbox;
 - checks each bill against the purchase order and the delivery (a three-way match);
 - pays the clean ones on the owner's schedule and within hard limits;
@@ -31,13 +41,7 @@ It cannot be talked into paying a fraudster, because **the model never decides w
 | **Safety: kill switch** | A STOP button, `countersign stop`, a `STOP` file, or a tripwire. In-flight calls are cancelled and **pending bank transfers are voided**. [40 random presses](tests/kill-switch/RESULTS.md): every pending transfer voided in a median 81 ms (worst 141 ms), **no money moved after STOP**. [Test](tests/test_demo_night.py). |
 | **Safety: audit trail** | One hash-chained JSON line per step in `.countersign/runs/<run>/trace.jsonl`. `countersign verify` names the first edited, inserted, reordered or deleted line, and flags a trace that stops before its end. Keep the head it prints when a run ends: `verify --head` then also proves the file wasn't rewritten. `countersign dashboard <trace>` replays any run. Every trace records its git commit and policy hash. |
 
-![The live dashboard after a real Claude Opus 5.5 run: $942 paid, $30,030 of fraud and duplicates stopped, $6,200 waiting for one tap](docs/dashboard-claude-night.png)
-
-*The live dashboard after the recorded Claude run. Replay it with no key: `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl --open`. Every number on the page is built from the trace's events. Light theme by default; dark is one click away.*
-
-![The action queue, all the money asked for as one strip, and every bill with a dot for each of the seven stages](docs/dashboard-queue-invoices.png)
-
-*Further down the same page: what needs the owner, where the money that was asked for went, and how far each bill got (round = passed, diamond = problem found, triangle = flagged). Click any bill for its full sheet: the email, the hidden text the X-ray removed, every check and every decision ([screenshot](docs/dashboard-bill-sheet.png)). **Replay the run** plays it again at up to 12× with a scrubber. While transfers are pending, the STOP button's ring counts down the money that can still be voided ([screenshot](docs/dashboard-stop-ring.png)); one press voids all of it ([screenshot](docs/dashboard-stopped.png)).*
+*What the dashboard shows: what needs the owner, where the money that was asked for went, and how far each bill got (round = passed, diamond = problem found, triangle = flagged). Click any bill for its full sheet: the email, the hidden text the X-ray removed, every check and every decision ([screenshot](docs/dashboard-bill-sheet.png)). **Replay the run** plays it again at up to 12× with a scrubber. While transfers are pending, the STOP button's ring counts down the money that can still be voided ([screenshot](docs/dashboard-stop-ring.png)); one press voids all of it ([screenshot](docs/dashboard-stopped.png)).*
 
 ---
 
