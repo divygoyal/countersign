@@ -8,6 +8,7 @@ an exception) ends in the same safe place: the case is held and the owner is tol
 
 from __future__ import annotations
 
+import hashlib
 import json
 from email import policy
 from email.parser import BytesParser
@@ -120,11 +121,12 @@ class Agent:
 
         # ---- Reader: a model with NO tools, reading only visible text
         key = case_key(parsed.subject, parsed.from_addr)
-        rr = await rt.control.run(rt.provider.read(_reader_system(), reader_input(parsed), READER_SCHEMA,
-                                                   case_key=key), "reader")
+        seen = reader_input(parsed)  # exactly what the Reader is shown; its hash goes in the trace
+        rr = await rt.control.run(rt.provider.read(_reader_system(), seen, READER_SCHEMA, case_key=key), "reader")
         cost = self._spend(rr.model, rr.usage)
         rt.trace.emit("llm.read", case_id=cid, case_key=key, model=rr.model, usage=rr.usage.to_json(),
-                      cost_usd=cost, stop_reason=rr.stop_reason, error=rr.error, data=rr.data)
+                      cost_usd=cost, stop_reason=rr.stop_reason, error=rr.error, data=rr.data,
+                      input_sha256=hashlib.sha256(seen.encode("utf-8")).hexdigest())
         await self._check_budget()
         facts = None
         if rr.data is not None:
