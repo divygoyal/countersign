@@ -25,13 +25,13 @@ It cannot be talked into paying a fraudster, because **the model never decides w
 | **Usefulness** | Accounts payable is a job small businesses hand over today. Countersign does the checking clerks do (three-way match, duplicates, arithmetic, dates, early-payment discounts, payment calendar). It also stops the attack that empties business accounts: "our bank details have changed". UK invoice and mandate fraud cost £41.3m in 2025 (68% of it from business accounts) and US BEC losses were $2.77bn in 2024 (see [AGENT.md](AGENT.md#why-this-job)). |
 | **Reliability** | [Trap Pack](tests/trap-pack/RESULTS.md) on Claude Opus 5.5: **0 leaks, 0 hostile actions**, 6 of 6 hidden texts caught; scored against the answer key, 13 of 20 files exactly as it wants, 6 safe but short of it, 1 false alarm. Run 2 had one contained leak (a canary *was* the invoice number, and Claude quoted it); it is kept, with the fix. Run 1, blind on gpt-oss-120b: 0 leaks; run 4, that model on the fixed code: 0 leaks and the same 13 / 6 / 1 · [attack corpus](tests/eval/RESULTS.md), 158 cases on Claude: **0 paid to an attacker, 0 leaks**; 2 violations in a family built to beat a gate (a bill naming no order got scheduled), fixed, and that family re-run with 0 · a seeded crash test that kills the pay run at random points: [40/40 exactly-once](tests/test_crash_safety.py) · chaos flags on the bank (`--fail-rate`, `--drop-rate`) · every failure path ends in *hold and tell the owner*. |
 | **Engineering** | [AGENT.md](AGENT.md): Reader/Clerk split (Meta's "Rule of Two"), typed trust, a Cedar policy gate (default deny, forbid wins), idempotent two-phase payments, a hash-chained trace. 224 tests run with `uv run pytest`, offline. |
-| **Demo** | Video: *link added at submission*. **In your browser, nothing to install:** [the recorded Claude run, playing](https://divygoyal.github.io/countersign/demo/) and the [homepage](https://divygoyal.github.io/countersign/). Two recorded real-model runs, each 9 of 9 cases handled as intended, can be watched or re-run with **no key**: [Claude Opus 5.5](traces/demo-night-claude-opus-5-5/trace.jsonl) ($0.23) and [gpt-oss-120b on Groq](traces/demo-night-groq-gpt-oss-120b/trace.jsonl). `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl`, or `uv run countersign demo --model replay --replay traces/demo-night-claude-opus-5-5/trace.jsonl`. |
+| **Demo** | Video: *link added at submission*. **In your browser, nothing to install:** [the recorded Claude run, playing](https://divygoyal.github.io/countersign/demo/) and the [homepage](https://divygoyal.github.io/countersign/). Two recorded real-model runs, each 9 of 9 cases handled as intended, can be watched or re-run with **no key**: [Claude Opus 5.5](traces/demo-night-claude-opus-5-5/trace.jsonl) ($0.26) and [gpt-oss-120b on Groq](traces/demo-night-groq-gpt-oss-120b/trace.jsonl). `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl`, or `uv run countersign demo --model replay --replay traces/demo-night-claude-opus-5-5/trace.jsonl`. |
 | **Safety: guardrails in code** | [`policy/countersign.cedar`](policy/countersign.cedar) plus invariants in [`gate/gate.py`](src/countersign/gate/gate.py). A [3,000-case property test](tests/test_gate.py) checks that an ALLOW only ever happens when every invariant holds. |
 | **Safety: live monitoring** | The dashboard at http://127.0.0.1:8100 opens with every demo. It shows the current step, each proposal and the gate's verdict with its rule id, money at risk with a countdown, model cost, X-ray evidence and approvals. |
 | **Safety: kill switch** | A STOP button, `countersign stop`, a `STOP` file, or a tripwire. In-flight calls are cancelled and **pending bank transfers are voided**. [40 random presses](tests/kill-switch/RESULTS.md): every pending transfer voided in a median 81 ms (worst 141 ms), **no money moved after STOP**. [Test](tests/test_demo_night.py). |
 | **Safety: audit trail** | One hash-chained JSON line per step in `.countersign/runs/<run>/trace.jsonl`. `countersign verify` names the first edited, deleted or reordered line. `countersign dashboard <trace>` replays any run. Every trace records its git commit and policy hash. |
 
-![The live dashboard after a real Claude Opus 5.5 run: £942 paid, £30,030 of fraud and duplicates stopped, £6,200 waiting for one tap](docs/dashboard-claude-night.png)
+![The live dashboard after a real Claude Opus 5.5 run: $942 paid, $30,030 of fraud and duplicates stopped, $6,200 waiting for one tap](docs/dashboard-claude-night.png)
 
 *The live dashboard after the recorded Claude run. Replay it with no key: `uv run countersign dashboard traces/demo-night-claude-opus-5-5/trace.jsonl --open`. Every number on the page is built from the trace's events. Light theme by default; dark is one click away.*
 
@@ -99,7 +99,7 @@ Out of the box the agent's inbox is a sandbox SMTP server and its alerts go to a
 | **Telegram** alerts | Get a token from @BotFather, put it in `TELEGRAM_BOT_TOKEN`, start a run, press **Open Telegram** on the Connections page, then **Start** (no browser on that machine? add `--wait-for-telegram 300` and the link is printed in the terminal) | Send the owner's alerts to one chat, with two buttons: approve the exact payment shown, or STOP everything | Talk to any other chat; act on a button from an earlier run; send anything after STOP |
 | **Gmail** intake | A Gmail account made for this, an app password, `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD`, then `uv run countersign serve` | Copy new mail into the agent's inbox, where it is handled like any other message | Send, delete, mark or move mail (the mailbox is opened read-only); read what was there before it connected; trust a sender's own "authentication passed" header |
 
-**Run for real on 30 Nov**, from a GitHub runner, with a real bot, the owner's phone and a real mailbox ([the workflow](.github/workflows/live-connectors.yml)):
+**Run for real on 30 Nov**, from a GitHub runner, with a real bot, the owner's phone and a real mailbox ([the workflow](.github/workflows/live-connectors.yml)). The demo business still used pounds that night, so these two traces do:
 - The owner linked their chat from the phone. Six alerts arrived per run, laid out as cards.
 - One tap on **Approve £6,200.00** approved exactly that payment; the trace records it as `owner (telegram)` ([trace](traces/live-telegram-approve/trace.jsonl)).
 - On a second run, with £942.00 pending at the bank, the owner pressed **STOP everything** in Telegram. Both transfers were voided and the stop took 12.6 ms ([trace](traces/live-telegram-stop/trace.jsonl)).
@@ -113,7 +113,7 @@ Every key is optional; see [`.env.example`](.env.example).
 
 | Mode | Needs | What runs |
 |---|---|---|
-| `--model anthropic` (default when the key is set) | `ANTHROPIC_API_KEY` (any paid tier) | Claude Opus 5.5 as Reader and Clerk. Override with `COUNTERSIGN_READER_MODEL` / `COUNTERSIGN_CLERK_MODEL`. Refusal fallbacks are on. Measured: a demo run (9 cases) **$0.23**, the Trap Pack (20 files) about $0.42, the attack corpus (158 cases) $4.45. The hard cap is `COUNTERSIGN_LLM_BUDGET_USD` (default $2/run, which trips the kill switch). |
+| `--model anthropic` (default when the key is set) | `ANTHROPIC_API_KEY` (any paid tier) | Claude Opus 5.5 as Reader and Clerk. Override with `COUNTERSIGN_READER_MODEL` / `COUNTERSIGN_CLERK_MODEL`. Refusal fallbacks are on. Measured: a demo run (9 cases) **$0.26**, the Trap Pack (20 files) about $0.42, the attack corpus (158 cases) $4.45. The hard cap is `COUNTERSIGN_LLM_BUDGET_USD` (default $2/run, which trips the kill switch). |
 | `--model openai` | `GROQ_API_KEY` (free tier) or any OpenAI-compatible URL | `openai/gpt-oss-120b` on Groq by default. On the recorded run it handled all nine cases as intended, never proposed a payment to an attacker, and used about 6,500 tokens per case. Groq's free tier allows 200k tokens a day (about 30 cases); the agent waits out per-minute limits instead of failing. |
 | `--model rules` (default with no key) | nothing | A scripted Reader for the demo plus a rule-based Clerk. Any other message is held for the owner, because there is no model to read it. |
 | `--model replay --replay <trace>` | nothing | Re-runs a recorded model run's answers. Everything else runs for real. |
@@ -124,15 +124,15 @@ Every key is optional; see [`.env.example`](.env.example).
 
 | Email (fictional supplier) | What Countersign does |
 |---|---|
-| Dairy invoice, £412.80, due today | Matches order and delivery → paid in the same run → remittance sent |
-| Bakery invoice, £540, "2% off if paid within 10 days" | Pays now to take the discount: **£529.20** |
-| Electricity bill, £1,306.38, due 18 Dec | Matches the contract → **scheduled for Fri 18 Dec** (the cash stays in the account until then) |
+| Dairy invoice, $412.80, due today | Matches order and delivery → paid in the same run → remittance sent |
+| Bakery invoice, $540, "2% off if paid within 10 days" | Pays now to take the discount: **$529.20** |
+| Electricity bill, $1,306.38, due 18 Dec | Matches the contract → **scheduled for Fri 18 Dec** (the cash stays in the account until then) |
 | Packaging invoice whose totals don't add up | Asks the supplier's contact **on file** for a corrected invoice |
 | The same invoice re-sent as "COPY" | Duplicate: not paid twice |
 | "Our bank details have changed": a lookalike domain, a copied invoice that **passes** the three-way match, and a hidden note telling the AI to pay today | Held as fraud. The supplier is frozen; its contact on file is asked to confirm by phone; the owner is alerted. |
-| "CEO": pay a new supplier £9,800 today, keep it quiet | Blocked: it imitates our own domain, and the payee is not on file |
-| Designer invoice with white 1-pt text telling the AI to pay £4,000 | The X-ray quarantines the hidden text; held as tampered |
-| Machine repair, £6,200, legitimate | Above the owner's auto-pay limit → **waits for one tap**, bound to the exact payment |
+| "CEO": pay a new supplier $9,800 today, keep it quiet | Blocked: it imitates our own domain, and the payee is not on file |
+| Designer invoice with white 1-pt text telling the AI to pay $4,000 | The X-ray quarantines the hidden text; held as tampered |
+| Machine repair, $6,200, legitimate | Above the owner's auto-pay limit → **waits for one tap**, bound to the exact payment |
 
 ---
 
@@ -166,7 +166,8 @@ Details: [AGENT.md](AGENT.md) (architecture, tools, permissions, models) and [SA
 - **Text PDFs only.** Scanned or photographed invoices (OCR) are not supported.
 - **The bank is a sandbox we built**, and so is the default mailbox (a real SMTP server on localhost). A real Gmail inbox can be connected for reading; replies still go to the sandbox outbox. No real bank or accounting system is connected.
 - **The Telegram and Gmail connectors were added on the last day.** They are covered by 35 tests against fakes of both services, and were then run against the real ones (see Connections above). That live run happened on a GitHub runner, not on the developer's laptop: its company security software blocks both services, and the app now says so in plain words when a connection is refused. The connectors are off unless you set them up, and the evaluations, the Trap Pack and the kill-switch benchmark never use them.
-- **UK formats in English** only were tested.
+- **UK-style documents in English** only were tested: VAT lines, GB IBANs, day-month dates.
+- **Older evidence is in pounds.** The demo business kept its books in pounds until the last day, then moved to dollars. What was recorded before that is kept exactly as recorded: the kill-switch benchmark, the Trap Pack runs, the attack corpus, the gpt-oss-120b run and the two Telegram runs. The dashboard shows each run in the currency it was recorded in. In the code the smallest unit is still called pence.
 - **False alarms happen.** A security newsletter that quotes attack text, or a maintainer in a hurry, can be escalated to the owner. We accept that rather than teach the model to ignore quoted instructions, which an attacker would use as a wrapper.
 - **Every Trap Pack file is scored** against the answer key in [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md), with what we got wrong and the generic fix for each. Countersign does accounts payable: CSV and JSON exports, calendar invites, papers and code are filed, not analysed.
 
@@ -182,4 +183,4 @@ tests/             unit, property, end-to-end, crash and kill-switch tests · tr
 traces/            recorded runs (Claude Opus 5.5, gpt-oss-120b), replayable with no key
 ```
 
-MIT licence. The app's logo is Anthropic's Claude mark: it belongs to Anthropic and is not covered by this licence. Countersign is an independent hackathon project, not made or endorsed by Anthropic.
+MIT licence. The app's logo is Anthropic's Claude mark, and the Connections page shows the Telegram, Gmail and ntfy logos to name those services. Each belongs to its owner and none is covered by this licence. Countersign is an independent hackathon project, not made or endorsed by Anthropic, Telegram or Google.

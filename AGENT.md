@@ -60,9 +60,9 @@ The pay run's `release_transfer` is decided by R1–R3 and A5: the payee is stil
 The rulebook sets:
 - the pay day (Friday);
 - pay on the due date, not before, unless a discount is offered;
-- a cash floor of £5,000;
-- a daily cap of £10,000;
-- a per-payment limit of £2,500 for autopay;
+- a cash floor of $5,000;
+- a daily cap of $10,000;
+- a per-payment limit of $2,500 for autopay;
 - a 1% matching tolerance;
 - a settlement window during which STOP voids.
 
