@@ -124,9 +124,14 @@ class VerifyResult:
     bad_line: int | None = None
 
 
-def verify(path: Path) -> VerifyResult:
-    """Recompute the whole chain. Any edit, deletion, insertion or reorder is caught."""
-    prev, n = GENESIS, 0
+def verify(path: Path, head: str | None = None) -> VerifyResult:
+    """Recompute the whole chain. Any edit, insertion, reorder or deletion inside the file is caught, and so
+    is a trace that stops before its run.end line (a run cut short, or lines removed from the end).
+
+    A file rewritten from scratch, every hash recomputed, is still a consistent chain. Only a head kept
+    somewhere else shows that: the terminal prints it when a run ends, and the dashboard shows it. Pass it
+    as `head` (the first 8 or more characters) to check the file against it."""
+    prev, n, last = GENESIS, 0, None
     with open(path, encoding="utf-8") as fh:
         for lineno, line in enumerate(fh, start=1):
             if not line.strip():
@@ -141,7 +146,17 @@ def verify(path: Path) -> VerifyResult:
                 return VerifyResult(False, n, prev, f"line {lineno}: sequence jumps to {event.get('seq')}", lineno)
             if event_hash(event) != event.get("hash"):
                 return VerifyResult(False, n, prev, f"line {lineno}: content was changed after writing", lineno)
-            prev, n = event["hash"], n + 1
+            prev, n, last = event["hash"], n + 1, event.get("kind")
+    if n == 0:
+        return VerifyResult(False, 0, prev, "the trace is empty")
+    if last != "run.end":
+        return VerifyResult(False, n, prev, f"the trace stops at event {n} ({last}) without its run.end line: "
+                                            "the run was cut short, or lines were removed from the end")
+    if head is not None:
+        want = head.strip().lower()
+        if len(want) < 8 or not prev.startswith(want):
+            return VerifyResult(False, n, prev, f"the head is {prev[:16]}, not the {want[:16]} kept elsewhere: "
+                                                "the file was cut or rewritten")
     return VerifyResult(True, n, prev)
 
 

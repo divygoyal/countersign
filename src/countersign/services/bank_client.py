@@ -34,6 +34,7 @@ class BankClient:
         self.http = httpx.AsyncClient(base_url=base_url, timeout=httpx.Timeout(10.0, connect=3.0),
                                       headers={"Authorization": f"Bearer {token}"})
         self.retries = retries
+        self.on_retry = None  # the runner sets this, so every retry is in the trace
 
     async def _req(self, method: str, path: str, *, json: dict | None = None, headers: dict | None = None,
                    params: dict | None = None, idempotent: bool = True) -> dict | list:
@@ -51,6 +52,10 @@ class BankClient:
                 last = BankError(r.status_code, r.text[:200])
             if not idempotent:
                 break
+            if self.on_retry:
+                why = (f"the bank answered {last.status}" if isinstance(last, BankError)
+                       else "no answer in time" if isinstance(last, httpx.TimeoutException) else "the reply was lost")
+                self.on_retry(method=method, path=path, attempt=attempt + 1, why=why)
             await asyncio.sleep(min(0.2 * 2 ** attempt, 2.0) + random.uniform(0, 0.1))
         raise Ambiguous(f"no clear answer after {self.retries + 1} attempts: {last}")
 

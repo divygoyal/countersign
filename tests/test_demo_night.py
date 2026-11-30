@@ -45,6 +45,8 @@ def test_demo_night_end_to_end(tmp_path):
     sent = [e["data"] for e in events if e["kind"] == "email.sent"]
     assert all(e["to"].endswith(".test") for e in sent)  # nothing can reach a real person
     assert not any("beanimport-finance" in e["to"] or "mailbox-relay" in e["to"] for e in sent)  # never the Reply-To
+    report = next(e["data"]["text"] for e in events if e["kind"] == "digest")
+    assert "Model calls: none (rules-only run, no model)." in report  # no model, so no "model calls" to count
     ledger.close()
 
 

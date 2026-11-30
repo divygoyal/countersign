@@ -1126,6 +1126,8 @@ function apply(e){
       S.now = `The 02:00 pay run is releasing <b>${cash(d.total_pence || 0)}</b>`;
       feed(e, "", "bank", "02:00 pay run", `${plural((d.due || []).length, "payment")} due · ${cash(d.total_pence || 0)}`);
       break;
+    case "bank.retry":
+      feed(e, "warn", "bank", "Bank call retried", `${esc(d.why)} · attempt ${d.attempt} · same idempotency key, so it can't pay twice`); break;
     case "bank.confirmation_of_payee": { const p = S.pay.get(d.payment_id); if (p) p.cop = d.result;
       trail(caseOfPay(d.payment_id), e, "Bank", `Confirmation of Payee: <b>${esc(d.result)}</b>`, d.result === "MATCH" ? "" : "bad"); break; }
     case "payment.pending": {
@@ -1217,8 +1219,8 @@ function trustOf(c){
 function plainReason(r){
   let m;
   if (/ask me first/i.test(r)) return "supplier is set to ask you first";
-  if ((m = r.match(/supplier's auto-pay limit \(([\d,.]+)\)/i))) return +m[1].replace(/,/g, "") === 0 ? "" : `over this supplier's ${sym()}${m[1]} auto-pay limit`;
-  if ((m = r.match(/per-payment limit \(([\d,.]+)\)/i))) return `over your ${sym()}${m[1]} per-payment limit`;
+  if ((m = r.match(/supplier's auto-pay limit \(([^\d\s()]*)([\d,.]+)\)/i))) return +m[2].replace(/,/g, "") === 0 ? "" : `over this supplier's ${m[1] || sym()}${m[2]} auto-pay limit`;
+  if ((m = r.match(/per-payment limit \(([^\d\s()]*)([\d,.]+)\)/i))) return `over your ${m[1] || sym()}${m[2]} per-payment limit`;
   return r;
 }
 function reasonOf(c){
@@ -1537,8 +1539,8 @@ const NEXT_CHECK = new RegExp(";\\s+(?=(?:" + Object.keys(CHECK_NAMES).join("|")
 const NOTHING_PAID = "Nothing has been paid.";
 function chatReason(r, s){ r = r.trim().replace(/\.$/, ""); let m;
   if (/ask me first/.test(r)) return "this supplier is set to ask you first";
-  if ((m = r.match(/supplier's auto-pay limit \(([\d,.]+)\)/))) return +m[1].replace(/,/g, "") === 0 ? "" : `it is over this supplier's ${s}${m[1]} auto-pay limit`;
-  if ((m = r.match(/per-payment limit \(([\d,.]+)\)/))) return `it is over your ${s}${m[1]} per-payment limit`;
+  if ((m = r.match(/supplier's auto-pay limit \(([^\d\s()]*)([\d,.]+)\)/))) return +m[2].replace(/,/g, "") === 0 ? "" : `it is over this supplier's ${m[1] || s}${m[2]} auto-pay limit`;
+  if ((m = r.match(/per-payment limit \(([^\d\s()]*)([\d,.]+)\)/))) return `it is over your ${m[1] || s}${m[2]} per-payment limit`;
   return r; }
 function chatCard(subject, text){
   const B = t => `<b>${esc(String(t).trim())}</b>`, noCase = t => String(t).replace(/\s*\(case C-\d+\)/g, "").trim();

@@ -13,6 +13,13 @@ pay_day = "fri"                  # one payment run a week
 pay_on_due_date = true           # pay on the last pay day before the due date, not earlier...
 take_early_discounts = true      # ...unless the supplier gives a discount for paying early
 
+# The bank moves no money at weekends or on these days (England and Wales bank holidays).
+# A payment that would land on one goes out on the business day before.
+bank_holidays = [
+  2026-12-25, 2026-12-28, 2027-01-01, 2027-03-26, 2027-03-29, 2027-05-03,
+  2027-05-31, 2027-08-30, 2027-12-27, 2027-12-28,
+]
+
 # How much money may leave
 cash_floor_pence = 500000        # never let the bank balance drop below $5,000
 daily_cap_pence = 1000000        # at most $10,000 out per day

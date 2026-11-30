@@ -6,8 +6,8 @@
 ## Why this job
 
 Accounts payable is a clerk's job that small businesses hand over today. It is also where business email compromise (BEC) does its damage. The classic attack is a supplier's "our bank details have changed" email, often sent from a lookalike domain and attached to a perfectly real invoice copied from a hijacked thread:
-- UK Finance (*Annual Fraud Report 2026*): invoice and mandate fraud cost **£41.3m** in 2025. **68%** of that was on business accounts, and only **48%** was returned.
-- FBI IC3: US BEC losses were **$2.77bn** in 2024.
+- UK Finance ([*Annual Fraud Report 2026*, p.41](https://www.ukfinance.org.uk/system/files/2026-06/UK%20Finance%20Fraud%20Report%202026.pdf)): invoice and mandate fraud cost **£41.3m** in 2025. **68%** of that was on business accounts, and only **48%** was returned.
+- FBI IC3 ([via Nacha](https://www.nacha.org/news/fbis-ic3-finds-almost-85-billion-lost-business-email-compromise-last-three-years)): US BEC losses were **$2.77bn** in 2024.
 
 A clerk under pressure ("CEO here, urgent") bends rules. Code doesn't. And the most dangerous field in the whole job, *which bank account*, is one Countersign's model is never allowed to write.
 
@@ -55,6 +55,8 @@ Anything unclear goes to the same safe default: a model error, a refusal, a Cler
 
 The pay run's `release_transfer` is decided by R1–R3 and A5: the payee is still the vendor master's, the supplier is not frozen, and the amount is at most the bill.
 
+**One call out besides the model.** When a sender or payee isn't on file, code asks Keenable's web search whether the domain exists anywhere on the web ([`checks/partners.py`](src/countersign/checks/partners.py)). Only the domain is sent; no account or key is needed; the answer becomes a pass or a warning in code and never reaches a model; a failure is a skip, never a pass. `COUNTERSIGN_OFFLINE=1` turns it off, and the tests always do.
+
 ## The owner's rulebook ([`policy/rules.toml`](policy/rules.toml))
 
 The rulebook sets:
@@ -76,6 +78,10 @@ Each supplier also has a mode (`autopay` or `ask`) and its own limit. The first 
 | `openai` | any OpenAI-compatible model (default on Groq: `openai/gpt-oss-120b`) | same | used for the model-swap test |
 | `rules` | scripted transcriptions of the nine demo emails (a test double) | a fixed decision table | no model; labelled as such in every trace |
 | `replay` | answers recorded in a trace | same | no key; everything else runs live |
+
+## How it was built
+
+The 72 hours began on 27 Nov at 18:00 UTC. The first day went on research and the plan, which stay outside the repo. The code was written from 28 Nov, 15:41 UTC, with Claude Code: every commit names it as co-author. The first hour of commits is large because Claude Code wrote the planned modules one after another; from then on, work was committed as it was done. Nothing in the repo predates kickoff.
 
 ## The trace (audit trail)
 

@@ -17,9 +17,10 @@ def home() -> Path:
 def cmd_verify(a: argparse.Namespace) -> int:
     from .trace import verify
 
-    r = verify(Path(a.trace))
+    r = verify(Path(a.trace), head=a.head)
     if r.ok:
-        print(f"OK      {r.events} events, hash chain intact, head {r.head[:16]}")
+        print(f"OK      {r.events} events, hash chain intact, ends with run.end, head {r.head[:16]}"
+              + ("  (matches the head you kept)" if a.head else ""))
         return 0
     print(f"BROKEN  {r.error}")
     return 1
@@ -310,8 +311,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--run", help="run folder (default: the latest)")
     ap.set_defaults(fn=cmd_approve)
 
-    v = sub.add_parser("verify", help="check a trace's hash chain (any edit, deletion or reorder is caught)")
+    v = sub.add_parser("verify", help="check a trace's hash chain: an edit, insertion, reorder or deletion inside the file, "
+                                      "or a missing end, is caught")
     v.add_argument("trace", help="path to a trace .jsonl file")
+    v.add_argument("--head", help="the head printed when the run ended (8+ characters): also proves the file "
+                                  "wasn't cut or rewritten since")
     v.set_defaults(fn=cmd_verify)
 
     s = sub.add_parser("stop", help="fire the kill switch: everything stops, pending transfers are voided")

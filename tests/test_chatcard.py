@@ -141,3 +141,12 @@ def test_the_dashboards_phone_preview_draws_the_same_cards():
     for (subject, body), page_card in zip(alerts, from_page, strict=True):
         # the page escapes quotes as well as < > &, which shows the same on screen
         assert html.unescape(page_card) == html.unescape(card(subject, body)), subject
+
+
+def test_limits_with_or_without_a_currency_symbol_read_the_same():
+    """Newer runs write "($2,500.00)", older ones "(2,500.00)". Both become the same bullet."""
+    from countersign.chatcard import _reason
+
+    assert _reason("amount is over the owner's per-payment limit ($2,500.00)", "$") == "it is over your $2,500.00 per-payment limit"
+    assert _reason("amount is over the owner's per-payment limit (2,500.00)", "$") == "it is over your $2,500.00 per-payment limit"
+    assert _reason("amount is over this supplier's auto-pay limit (£0.00)", "$") is None  # zero just means "always ask"

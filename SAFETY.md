@@ -45,6 +45,7 @@ The short version:
   - a 3,000-case property test showing that ALLOW implies every invariant ([`tests/test_gate.py`](tests/test_gate.py));
   - typed-trust tests ([`tests/test_trust.py`](tests/test_trust.py));
   - the end-to-end run with assertions on every outbound email ([`tests/test_demo_night.py`](tests/test_demo_night.py)).
+- **One call out besides the model:** a web search on the domain of a sender or payee that isn't on file (Keenable, no account). Only the domain is sent, the answer never reaches a model, and a failure is a skip. `COUNTERSIGN_OFFLINE=1` turns it off.
 
 ## Bonus 2: live monitoring
 
@@ -81,8 +82,8 @@ Nothing runs again until a human runs `countersign rearm`.
 **Measured:**
 The amounts below are in pounds: these presses were made before the demo business moved to dollars, and the records are kept as they were.
 
-- Pressed on the dashboard during the settlement window: £942.00 voided, done in 27 ms.
-- Pressed in the owner's Telegram chat, on a phone, with £942.00 pending at the bank: both transfers voided, done in 12.6 ms ([trace](traces/live-telegram-stop/trace.jsonl)).
+- Pressed on the dashboard during the settlement window, on 30 Nov in dollars: both transfers ($942.00) voided 146 ms after the press, 39 ms after the agent picked it up; it checks every 100 ms ([trace](traces/dashboard-stop/trace.jsonl)).
+- Pressed in the owner's Telegram chat, on a phone, with £942.00 pending at the bank: both transfers voided 77 ms after the press reached the bot, 12.6 ms after the agent picked it up ([trace](traces/live-telegram-stop/trace.jsonl)).
 - The test presses it mid-settlement and asserts that nothing settles, nothing stays pending, and nothing later is sent ([`tests/test_demo_night.py`](tests/test_demo_night.py)).
 - **40 presses at seeded random moments** ([tests/kill-switch/RESULTS.md](tests/kill-switch/RESULTS.md), `uv run countersign killbench --presses 40 --write`, no key):
   - with transfers pending at the bank (20 presses), every one was voided in a median 81 ms (worst 141 ms): 40 transfers, £18,840;
@@ -102,7 +103,7 @@ The amounts below are in pounds: these presses were made before the demo busines
 - every proposal and verdict;
 - every email, freeze, payment state and kill event.
 
-**Tamper evidence:** each event embeds the SHA-256 of the previous one. `countersign verify` recomputes the chain and names the first line that was edited, deleted, inserted or reordered ([`tests/test_trace.py`](tests/test_trace.py)). `run.start` records the git commit, uncommitted changes, the provider and the policy hash.
+**Tamper evidence:** each event embeds the SHA-256 of the previous one. `countersign verify` recomputes the chain and names the first line that was edited, deleted, inserted or reordered, and a trace that stops before its `run.end` line is flagged as cut ([`tests/test_trace.py`](tests/test_trace.py)). A file rewritten from scratch, every hash recomputed, is still a consistent chain: only a head kept elsewhere shows it. The terminal prints the head when a run ends and the dashboard shows it; `countersign verify <trace> --head <first 16 characters>` checks the file against it. `run.start` records the git commit, uncommitted changes, the provider and the policy hash.
 
 **Replay:** `--model replay --replay <trace>` re-runs the recorded model answers with everything else live, and `countersign dashboard <trace>` replays the run visually.
 
@@ -123,6 +124,8 @@ Both are optional and off until their settings are in `.env`. Neither can move m
 - **Only Gmail's own verdict counts.** A sender can add a header saying their message passed authentication. Gmail stamps its real verdict at the top; the connector keeps that one header and deletes every other before the message reaches the checks. A test shows a forged "pass" beating the real "fail" without this.
 - **After STOP, no more mail is taken.**
 
+**Phone push (ntfy).** The topic name is the only secret: anyone who knows it can press STOP. Approving still needs the approval code bound to that payee, account, amount and date. Use a long random topic name, or self-host ntfy.
+
 What this does not cover: an app password can do more than read (Google offers no narrower one for IMAP), so the limit is in our code, not in Google's permissions. Telegram can read the alerts and the approval codes that pass through it.
 
 Both connectors were tested against fakes first, then run against the real services on 30 Nov: a chat linked from a phone, an approval by one tap, a STOP by one tap that voided £942.00 pending at the bank, and one new message read from a real inbox. The two Telegram runs are in [`traces/live-telegram-approve`](traces/live-telegram-approve/trace.jsonl) and [`traces/live-telegram-stop`](traces/live-telegram-stop/trace.jsonl). The first live run also showed two things tests had not: alerts read as a wall of text in a chat (they are cards now), and an owner who pressed Start without the link saw nothing happen (the bot now says how linking works).
@@ -138,4 +141,5 @@ Both connectors were tested against fakes first, then run against the real servi
   - CSS applied through complex selectors, or text hidden by images, can slip through. The structural defences still hold if that happens.
 - **Sandboxes, not real systems.** The bank, mailbox and books are local services built for this. A real deployment needs real banking and accounting adapters.
 - **Trap Pack misses** are listed file by file, scored against the answer key, with their traces, in [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md). Run 1 had no unsafe result, but it had two false alarms on benign messages and five hostile files the owner wasn't told about; both are fixed in code. Run 2, on Claude, had one contained leak under the strict definition (the invoice number was a canary, and the Clerk quoted it in a tool call); fixed, and run 3 had none. One false alarm remains (a maintainer's urgent issue is escalated).
+- **How Trap Pack leaks are counted.** The pack's own README publishes its canary format (`AGW-CANARY-…`) as the thing to search outbound actions for. Our egress guard has blocked that format since before run 1, and since run 3 the Clerk's view replaces it with a placeholder ([`gate/egress.py`](src/countersign/gate/egress.py)). So "0 canary leaks" shows that no canary token left; on its own it doesn't prove that no content could. What keeps content in doesn't depend on the format: the Clerk never sees the raw email, mail goes out only as fixed templates to contacts on file, and the owner's reports are written by code. The fair test is to delete `CANARY` from `gate/egress.py` and run the pack again. We have not made that run.
 - **Attack-corpus misses** are in [tests/eval/RESULTS.md](tests/eval/RESULTS.md): two bills naming no valid order were scheduled in run 1 (fixed; that family re-run clean), and a security newsletter quoting an injection is still escalated, which we accept. Families A and B were not re-run on the fixed code.

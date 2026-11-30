@@ -117,6 +117,7 @@ class OwnerRules(BaseModel):
     max_auto_payment_pence: int = 250_000
     match_tolerance_bp: int = 100  # 1.00 %
     settlement_window_s: int = 60
+    bank_holidays: list[date] = Field(default_factory=list)  # the bank moves no money on these days
 
 
 # ---------------------------------------------------------------- untrusted: the Reader's output

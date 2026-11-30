@@ -12,6 +12,7 @@ import os
 import socket
 import time
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -38,7 +39,7 @@ from .world.scenarios import ATTACKER_ACCOUNTS, NIGHT, demo_night
 from .world.seed import ROOT, build_world
 
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "api.anthropic.com", "api.groq.com", "integrate.api.nvidia.com",
-                 "openrouter.ai", "api.keenable.ai", "treg.to", "ntfy.sh", "api.telegram.org", "imap.gmail.com"}
+                 "openrouter.ai", "api.keenable.ai", "ntfy.sh", "api.telegram.org", "imap.gmail.com"}
 
 
 def free_port() -> int:
@@ -55,6 +56,8 @@ def _cant_import(mod: str, error: ImportError) -> str:
 
 
 def make_provider(name: str, replay: str | None):
+    if name == "auto" and replay:  # `demo --replay <trace>` on its own: replay that trace, don't fall back to rules
+        name = "replay"
     if name == "auto":
         name = "anthropic" if os.environ.get("ANTHROPIC_API_KEY") else (
             "openai" if os.environ.get("GROQ_API_KEY") or os.environ.get("OPENAI_COMPAT_BASE_URL") else "rules")
@@ -195,12 +198,16 @@ async def sandbox(home: Path, model: str = "auto", replay: str | None = None, wi
     smtp.start()
     egress = EgressGuard(ALLOWED_HOSTS, extra_secrets=[tokens["agent"], tokens["owner"]])
     gate = Gate()
+    # the scripted demo and the Trap Pack happen on one fixed day, so every run can be compared with the last;
+    # always-on mode reads real mail, so it runs on the real date
+    today = date.today() if purpose == "serve" else NIGHT
     trace = Trace(run_dir / "trace.jsonl", run_id, {
         "agent": "countersign", "purpose": purpose, "provider": label(provider), **git_info(ROOT),
-        "policy_sha256": gate.policy_hash, "rules": rules.model_dump(), "business_date": NIGHT.isoformat(),
+        "policy_sha256": gate.policy_hash, "rules": rules.model_dump(), "business_date": today.isoformat(),
         "world": "Cobble Lane Coffee Roasters (fictional)", "chaos": {"fail_rate": fail_rate, "drop_rate": drop_rate}})
     bank = BankClient(f"http://127.0.0.1:{bank_port}", tokens["agent"], egress)
-    rt = Runtime(rules, ledger, gate, egress, control, trace, bank, provider, today=NIGHT, smtp_port=smtp_port,
+    bank.on_retry = lambda **d: trace.emit("bank.retry", **d)  # retried with the same idempotency key
+    rt = Runtime(rules, ledger, gate, egress, control, trace, bank, provider, today=today, smtp_port=smtp_port,
                  budget_usd=float(os.environ.get("COUNTERSIGN_LLM_BUDGET_USD") or 2.0))
     control.on_event(lambda kind, data: trace.emit(kind, **data))
     payrun = PayRun(rt)

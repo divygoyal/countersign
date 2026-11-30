@@ -20,6 +20,7 @@ from typing import Any
 
 import cedarpy
 
+from ..money import fmt
 from ..trust import Trusted
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -114,10 +115,10 @@ class Gate:
         gaps = []
         if ctx["vendor_mode"] != "autopay":
             gaps.append("this supplier is set to 'ask me first'")
-        if ctx["amount_pence"] > ctx["vendor_auto_limit_pence"]:
-            gaps.append(f"amount is over this supplier's auto-pay limit ({ctx['vendor_auto_limit_pence'] / 100:,.2f})")
+        elif ctx["amount_pence"] > ctx["vendor_auto_limit_pence"]:  # an ask-first supplier has no auto-pay limit to quote
+            gaps.append(f"amount is over this supplier's auto-pay limit ({fmt(ctx['vendor_auto_limit_pence'])})")
         if ctx["amount_pence"] > ctx["max_auto_payment_pence"]:
-            gaps.append(f"amount is over the owner's per-payment limit ({ctx['max_auto_payment_pence'] / 100:,.2f})")
+            gaps.append(f"amount is over the owner's per-payment limit ({fmt(ctx['max_auto_payment_pence'])})")
         if ctx["probable_duplicate"]:
             gaps.append("it looks like an invoice already in the books")
         return gaps or ["not eligible for automatic payment"]

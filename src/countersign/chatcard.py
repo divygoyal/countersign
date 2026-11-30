@@ -37,12 +37,13 @@ def _reason(r: str, sym: str = "") -> str | None:
     r = r.strip().rstrip(".")
     if "ask me first" in r:
         return "this supplier is set to ask you first"
-    m = re.search(r"supplier's auto-pay limit \(([\d,.]+)\)", r)
+    # older runs wrote the limit as "(2,500.00)", newer ones as "($2,500.00)"
+    m = re.search(r"supplier's auto-pay limit \(([^\d\s()]*)([\d,.]+)\)", r)
     if m:
-        return None if float(m.group(1).replace(",", "")) == 0 else f"it is over this supplier's {sym}{m.group(1)} auto-pay limit"
-    m = re.search(r"per-payment limit \(([\d,.]+)\)", r)
+        return None if float(m.group(2).replace(",", "")) == 0 else f"it is over this supplier's {m.group(1) or sym}{m.group(2)} auto-pay limit"
+    m = re.search(r"per-payment limit \(([^\d\s()]*)([\d,.]+)\)", r)
     if m:
-        return f"it is over your {sym}{m.group(1)} per-payment limit"
+        return f"it is over your {m.group(1) or sym}{m.group(2)} per-payment limit"
     return r
 
 

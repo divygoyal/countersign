@@ -37,3 +37,11 @@ def test_cli_loads_dotenv_before_any_command_runs(tmp_path, monkeypatch):
     monkeypatch.delenv("COUNTERSIGN_DOTENV_PROBE")
     cli.main(["status"])
     assert os.environ.get("COUNTERSIGN_DOTENV_PROBE") == "loaded"
+
+
+def test_replay_on_its_own_replays_instead_of_falling_back_to_rules(tmp_path):
+    """`countersign demo --replay <trace>` used to need `--model replay` too, and without it quietly ran
+    rules-only. .env.example even showed the short form."""
+    trace = seed.ROOT / "traces" / "demo-night-claude-opus-5-5" / "trace.jsonl"
+    assert make_provider("auto", str(trace)).name == "replay"
+    assert make_provider("auto", None).name == "rules"

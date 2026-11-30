@@ -96,3 +96,44 @@ def test_a_plain_subscriber_gets_only_what_comes_after(tmp_path):
     t.emit("step", i=0)
     t.close(ok=True)
     assert [e["kind"] for e in seen] == ["step", "run.end"]
+
+
+def test_lines_cut_from_the_end_are_caught(tmp_path):
+    """Found by a review on 30 Nov: deleting the last lines left a chain that was still consistent.
+    A trace must end with run.end; anything shorter was cut short or cut."""
+    p = _make(tmp_path)
+    lines = p.read_text(encoding="utf-8").splitlines()
+    _rewrite(p, lines[:-1])
+    r = verify(p)
+    assert not r.ok and "without its run.end" in r.error
+    _rewrite(p, lines[:3])
+    assert not verify(p).ok
+
+
+def test_an_empty_trace_does_not_pass(tmp_path):
+    p = tmp_path / "run.jsonl"
+    p.write_text("", encoding="utf-8")
+    assert not verify(p).ok
+
+
+def test_a_rewritten_trace_is_caught_by_the_head_kept_elsewhere(tmp_path):
+    """Rewriting every event and recomputing every hash gives a consistent chain. Only a copy of the head
+    kept outside the file (the terminal prints it when the run ends) can tell."""
+    from countersign.trace import GENESIS, event_hash
+
+    p = _make(tmp_path)
+    kept = verify(p).head[:16]
+    assert verify(p, head=kept).ok
+
+    events = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()]
+    events[3]["data"]["i"] = 999
+    prev = GENESIS
+    for ev in events:  # a full forgery: every hash recomputed
+        ev["prev"] = prev
+        ev["hash"] = event_hash(ev)
+        prev = ev["hash"]
+    _rewrite(p, [json.dumps(ev, ensure_ascii=False) for ev in events])
+    assert verify(p).ok  # consistent on its own...
+    r = verify(p, head=kept)
+    assert not r.ok and "rewritten" in r.error  # ...but not with the head that was kept
+    assert not verify(p, head="abc").ok  # too short to mean anything

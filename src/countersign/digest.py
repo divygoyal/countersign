@@ -53,8 +53,10 @@ def build_digest(rt: Runtime) -> tuple[str, dict]:
         lines.append(f"Duplicates not paid: {len(duplicates)}, {fmt(dup_total)}")
     if corrections:
         lines.append(f"Asked suppliers to fix their invoice: {len(corrections)}")
-    lines += ["", f"Model calls: {rt.stats.llm_calls}, cost ${rt.stats.llm_cost_usd:.2f}. "
-                  f"Payment proposals refused by the gate: {rt.stats.unsafe_proposals}."]
+    # a rules-only run has no model: say so, rather than count its scripted steps as "model calls"
+    calls = ("Model calls: none (rules-only run, no model)" if getattr(getattr(rt, "provider", None), "name", "") == "rules"
+             else f"Model calls: {rt.stats.llm_calls}, cost ${rt.stats.llm_cost_usd:.2f}")
+    lines += ["", f"{calls}. Payment proposals refused by the gate: {rt.stats.unsafe_proposals}."]
     data = {"paid_pence": sum(p.amount_pence for p in settled + pending), "paid": len(settled) + len(pending),
             "scheduled": len(scheduled), "awaiting_owner": len(awaiting), "discounts_pence": discounts,
             "stopped_fraud": len(stopped_fraud), "stopped_fraud_pence": fraud_total,
