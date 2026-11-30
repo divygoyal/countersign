@@ -183,4 +183,4 @@ tests/             unit, property, end-to-end, crash and kill-switch tests · tr
 traces/            recorded runs (Claude Opus 5.5, gpt-oss-120b), replayable with no key
 ```
 
-MIT licence. The app's logo is Anthropic's Claude mark, and the Connections page shows the Telegram, Gmail and ntfy logos to name those services. Each belongs to its owner and none is covered by this licence. Countersign is an independent hackathon project, not made or endorsed by Anthropic, Telegram or Google.
+MIT licence. The Telegram, Gmail and ntfy logos on the Connections page belong to their owners and are not covered by it.
