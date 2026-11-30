@@ -13,9 +13,19 @@ Setup and checks are in deploy/README.md. The settings that bound spend:
 - an idle container stops after `SCALEDOWN_S` seconds without requests;
 - the weights load from a Volume, so the GPU is never billed while weights download.
 
+A bigger run can deploy more for its own length (deploy/README.md, "100 months"), set at deploy time:
+
+    COUNTERSIGN_LLM_GPU=H200 COUNTERSIGN_LLM_GPUS=4 COUNTERSIGN_LLM_WARM=4 COUNTERSIGN_LLM_INPUTS=128 \
+        COUNTERSIGN_LLM_BATCH_TOKENS=8192 modal deploy deploy/modal_llm.py
+
+Unset, each takes the value above (one H100, none warm, 32 requests at once, 2,048 batched tokens). The deploy
+passes them to the container too (`env=` below), so vLLM's own limits always match Modal's routing.
+
 Access needs the bearer key in the Modal secret `countersign-llm-key` (`VLLM_API_KEY`). vLLM's own key check only
 covers paths under /v1, so a small ASGI guard (`GUARD_SOURCE`) puts the same check on every path except /health.
 """
+
+import os
 
 import modal
 
@@ -24,8 +34,17 @@ MODEL_ID = "openai/gpt-oss-120b"
 MODEL_REVISION = "b5c939de8f754692c1647ca79fbf85e8c1e70f8a"  # pinned: the commit on Hugging Face as of 2026-11-30
 SERVED_NAME = "openai/gpt-oss-120b"  # the id Groq uses for the same model, so traces of both runs compare directly
 SECRET_NAME = "countersign-llm-key"  # holds VLLM_API_KEY
-GPU = "H100"  # 80 GB: the MXFP4 weights (65 GB) fit with room for the KV cache
-MAX_INPUTS = 32  # requests one container takes at once; more wait in Modal's queue
+# H100, 80 GB: the MXFP4 weights (65 GB) fit with room for the KV cache (92k tokens). H200, 141 GB: the same
+# Hopper kernels, with room for about ten times the KV cache, so one GPU serves 128 requests at once.
+GPU = os.environ.get("COUNTERSIGN_LLM_GPU", "H100")
+MAX_CONTAINERS = int(os.environ.get("COUNTERSIGN_LLM_GPUS", "1"))  # GPUs at most
+WARM = int(os.environ.get("COUNTERSIGN_LLM_WARM", "0"))  # GPUs kept up from the deploy until `modal app stop`
+MAX_INPUTS = int(os.environ.get("COUNTERSIGN_LLM_INPUTS", "32"))  # requests one container takes at once; more queue
+# Modal adds a GPU once each container has this many requests (up to MAX_CONTAINERS); one GPU alone takes MAX_INPUTS
+TARGET_INPUTS = max(1, MAX_INPUTS // 2) if MAX_CONTAINERS > 1 else MAX_INPUTS
+BATCH_TOKENS = int(os.environ.get("COUNTERSIGN_LLM_BATCH_TOKENS", "2048"))  # vLLM --max-num-batched-tokens
+SETTINGS = {"COUNTERSIGN_LLM_GPU": GPU, "COUNTERSIGN_LLM_GPUS": str(MAX_CONTAINERS), "COUNTERSIGN_LLM_WARM": str(WARM),
+            "COUNTERSIGN_LLM_INPUTS": str(MAX_INPUTS), "COUNTERSIGN_LLM_BATCH_TOKENS": str(BATCH_TOKENS)}
 SCALEDOWN_S = 3 * 60  # an idle container stops after this many seconds
 PORT = 8000
 MINUTES = 60
@@ -100,11 +119,13 @@ def download() -> str:
     gpu=GPU,
     volumes={HF_DIR: hf_cache, "/root/.cache/vllm": vllm_cache},
     secrets=[modal.Secret.from_name(SECRET_NAME)],
-    max_containers=1,
+    env=SETTINGS,  # the same settings inside the container as at deploy time
+    max_containers=MAX_CONTAINERS,
+    min_containers=WARM or None,
     scaledown_window=SCALEDOWN_S,
     timeout=30 * MINUTES,
 )
-@modal.concurrent(max_inputs=MAX_INPUTS)
+@modal.concurrent(max_inputs=MAX_INPUTS, target_inputs=TARGET_INPUTS)
 @modal.web_server(port=PORT, startup_timeout=20 * MINUTES)
 def serve():
     import os
@@ -130,7 +151,7 @@ def serve():
         "--max-model-len", "32768",
         "--max-num-seqs", str(MAX_INPUTS),
         "--max-cudagraph-capture-size", str(MAX_INPUTS),
-        "--max-num-batched-tokens", "2048",
+        "--max-num-batched-tokens", str(BATCH_TOKENS),
         "--gpu-memory-utilization", "0.93",
     ]
     print(*cmd, flush=True)

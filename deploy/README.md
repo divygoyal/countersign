@@ -101,3 +101,118 @@ existing code. The one change is `OPENAI_COMPAT_MODEL` (above).
 
 Spend for setting this up and running every check above: $0.66 (Modal billing report): $0.12 for the CPU download,
 $0.15 for the first boot that ran out of memory, $0.39 for the working boot, the checks and the demo.
+
+# 100 months on gpt-oss-120b (deploy/modal_months.py)
+
+Seeds 101-200 of `countersign month`, a generated month each (30 days, starting on the 1st of Jan to Dec 2027 in
+turn), all at once: **one month per Modal CPU container**, every container calling the same vLLM server. The answer
+keys were committed first (`96d0a7a`, `tests/months-100/KEYS.txt`). Results: `tests/months-100/RESULTS.md`.
+
+What a container runs, and with what:
+
+| | |
+|---|---|
+| code | the committed tree at `HEAD` (`git archive`: `src/`, `policy/`, `pyproject.toml`), with the versions `uv.lock` pins; never uncommitted edits, `.env` or untracked files. The container has no `.git`, so the trace's `run.start` is given the archived commit (`dirty: false` by construction) |
+| answer key | generated again in the container and compared with `KEYS.txt` before the month starts; a different hash means the month is not run |
+| month | `run_month(home, seed, start, 30, model="openai", concurrency=6, window=1.0, budget_usd=6.0)` (the provider records $0 for our own server, so the budget never trips) |
+| model | `OPENAI_COMPAT_BASE_URL` = the server + `/v1`, `OPENAI_COMPAT_MODEL=openai/gpt-oss-120b`, `OPENAI_COMPAT_API_KEY` from the secret `countersign-llm-key` (`VLLM_API_KEY`, never printed); reasoning effort low (the provider's default) |
+| unset | `TREG_TOKEN`, `NTFY_*`, `TELEGRAM_BOT_TOKEN`, `GMAIL_*`, every other key; `COUNTERSIGN_OFFLINE` also unset, as in the Claude months, so the keyless web-presence check runs |
+| resources | 1 CPU core, 2 GiB, 3 h timeout, preemptible (a preempted month starts again from day 1) |
+| output | `score.json` (written by the run) and gzipped `trace.jsonl`, `books.sqlite`, `bank.sqlite` (write-ahead log folded in first), returned to the laptop and also saved, with `run.json` and the month's console, to the Volume `countersign-months-100` under `seed-N/` |
+
+The model server for this run: H200s instead of one H100. An H200 has the same Hopper kernels (Marlin MXFP4) and
+141 GB, which leaves room for about ten times the H100's 92k-token KV cache, so one GPU takes 128 requests at once.
+
+```bash
+export MODAL_PROFILE=devanshug23 PYTHONIOENCODING=utf-8   # (Windows: Modal's CLI prints a check mark)
+
+# the model: up to 4 H200s, 128 requests each; Modal adds a GPU once each one has 64
+COUNTERSIGN_LLM_GPU=H200 COUNTERSIGN_LLM_GPUS=4 COUNTERSIGN_LLM_INPUTS=128 COUNTERSIGN_LLM_BATCH_TOKENS=8192 \
+    modal deploy deploy/modal_llm.py
+URL=https://devanshug23--countersign-llm-serve.us-east.modal.run
+until curl -sf -m 60 "$URL/health" >/dev/null; do sleep 5; done; echo ready
+
+# two months end to end (each writes into tests/months-100/seed-N/ as it ends), then the rest at once
+# (detached: they finish even if the laptop disconnects)
+modal run deploy/modal_months.py --seeds 101,102
+modal run --detach deploy/modal_months.py --seeds 103-200
+
+# if the laptop lost the run: every month's files from the Volume into tests/months-100/ (keys untouched).
+# (By hand in Git Bash, `modal volume get countersign-months-100 / <dir>` needs MSYS_NO_PATHCONV=1.)
+python scripts/months100.py fetch
+# RESULTS.md from the 100 score files and traces; the cost line comes from the billing report
+python scripts/months100.py results --gpus "1 to 4 H200, scaled by Modal" --cost "..." --note "..." --causes causes.md
+uv run pytest tests/test_months100.py
+
+# stop every GPU; check that nothing of the app is left
+modal app stop -y countersign-llm
+modal container list
+modal billing report --for today -r h --show-resources
+```
+
+A plain `modal deploy deploy/modal_llm.py` (no `COUNTERSIGN_LLM_*` set) goes back to one H100, none warm.
+
+**30 Nov 2026 (IST).** Server deployed at 19:27 with the settings above; the first H200 was healthy 140 s after
+the first request (a new vLLM compile for 128 requests and 8,192 batched tokens). Seeds 101 and 102 ran alone at
+19:31 on commit `96d0a7a`: 5.5 and 5.8 minutes, 97 and 96 of 102 exact, 0 unsafe, keys matched. `main` then moved
+to `d8d44f7` (real-time pacing in `month.py`), so seeds 103-200 were launched together at 19:37:41 and 101-102 again
+at 19:38:51, all on `d8d44f7`; the trial pair is kept apart in `tests/months-100/trial-96d0a7a/`. Modal brought
+up the 3 other H200s within 2 minutes. With 100 months at once, a simulated day took about 37 s instead of 10 s;
+the months finished between 19:53 and 19:56, after 15 to 18 minutes each. Seed 127 was started three times
+(Modal stopped its first container with a SIGINT on day 4 and lost the worker of the second on day 11, restarting the
+month from day 1 each time); its third run finished at 19:57:57. `modal app stop` at 19:58:18. Totals: 10,103
+emails, 40,813 model calls, 0 unsafe money moves (`tests/months-100/RESULTS.md`). Modal billing for this run,
+trial included: **$8.73** (H200 $6.61; CPU, memory and network $2.12).
+
+# deploy/modal_realtime.py: a month in real time on Modal
+
+`countersign month --day-seconds 300` runs a generated month with each simulated day lasting 300 real seconds:
+30 days take about 2.5 hours, unattended. `modal_realtime.py` runs it on a Modal CPU container so the laptop can
+sleep. The day's emails go out over SMTP spread across the first 80% of the day, each at its own time of day
+scaled into that span, and the agent handles each one as it lands (same per-sender grouping as the compressed
+months); on business days the pay run and settlement follow, then the rest of the day is slept out. The trace's
+`month.start` says `clock: "real time, one simulated day per 300 seconds"` and records `day_seconds`.
+
+| Setting | Value | Why |
+|---|---|---|
+| `nonpreemptible=True` | no preemption | a preempted container would restart the month from the beginning |
+| `retries=0` | never retried | a failure never quietly starts a second, paid month |
+| `timeout` | 4 h | the month is about 2.5 h |
+| run home (`COUNTERSIGN_HOME`) | the container's own disk | SQLite's locking works there; it may not on a network Volume |
+| snapshots | every 120 s, to Volume `countersign-runs` under `<label>/` | databases copied with SQLite's backup API (consistent), then `commit()`: a crash keeps everything up to the last snapshot; a last snapshot after the month ends |
+| secret | `countersign-claude` (`ANTHROPIC_API_KEY`, `TREG_TOKEN`) | environment of the run only, never printed; `NTFY*`, `TELEGRAM*`, `GMAIL*` are removed |
+| `COUNTERSIGN_ANTHROPIC_MAX_RETRIES` | 8 | rides out a few minutes of API errors in a long run |
+| answer key | compared with `tests/month/<label>/answer_key.json` 20 s in | if the SHA-256 differs, the run is stopped before more is spent |
+
+```bash
+export MODAL_PROFILE=devanshug23 PYTHONIOENCODING=utf-8   # (Windows: Modal's CLI prints a check mark)
+
+# smoke test: the rules-only test double ($0 of Claude), 2 days of 20 s, into a throwaway folder
+modal run deploy/modal_realtime.py::main --label smoke-1 --seed 5 --start 2027-05-01 --days 2 --model rules \
+    --day-seconds 20 --window 1
+
+# the real run, detached so it outlives the terminal (the answer key was committed first, in c75fa02)
+modal run --detach deploy/modal_realtime.py::main --label realtime-seed-5 --seed 5 --start 2027-05-01 --days 30 \
+    --model anthropic --day-seconds 300 --budget 8 --concurrency 4 --window 60
+
+# progress: the run's console as of the last snapshot, or the live logs
+modal volume get countersign-runs realtime-seed-5/console.log - | tail -20
+modal app list                     # the run's app id (countersign-realtime, state "ephemeral (detached)")
+modal app logs <app id>
+
+# results: trace.jsonl, books.sqlite, bank.sqlite, answer_key.json, score.json into tests/month/realtime-seed-5/
+# (the committed answer key is compared byte for byte and never replaced)
+modal run deploy/modal_realtime.py::fetch --label realtime-seed-5
+# (or one file at a time: modal volume get countersign-runs realtime-seed-5/trace.jsonl tests/month/realtime-seed-5/)
+
+# stop early (the snapshots on the Volume stay)
+modal app stop -y <app id>
+```
+
+Non-preemptible CPU is billed at 3x Modal's list rate; for 2 CPU cores and 4 GiB over about 2.6 hours that is
+roughly $1, on top of the Claude spend the trace records.
+
+**30 Nov 2026.** Smoke test at 19:18 IST (2 days of 20 s, rules-only test double): image built in 14 s; 7 of 7
+emails decided as the key expects, 0 unsafe money moves, trace verified, 0.8 minutes; every file on the Volume.
+The real run started at 19:20:51 IST (app `ap-jvl3bDUGqly9BeYqbKaUlt`, run `20261130-135051-month-anthropic`);
+its answer key matched the committed one (sha256 `5121016559d3e2d5...`) 20 s in.
