@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import hashlib
 import json
 import sqlite3
@@ -166,7 +167,8 @@ def check_month_run(result: dict, month: list, attacker_ibans: set[str] = frozen
     key_file = (run_dir / "answer_key.json").read_bytes()
     start = next(e["data"] for e in events if e["kind"] == "month.start")
     assert start["answer_key_sha256"] == hashlib.sha256(key_file).hexdigest() == result["answer_key_sha256"]
-    assert start["clock"] == "simulated" and start["emails"] == n_emails and start["days"] == len(month)
+    clock = f"real time, one simulated day per {start['day_seconds']:g} seconds" if start.get("day_seconds") else "simulated"
+    assert start["clock"] == clock and start["emails"] == n_emails and start["days"] == len(month)
     assert "test double" in start["provider"] or "rules-only" in start["provider"]
     assert events[0]["data"]["business_date"] == month[0].day.isoformat()  # run.start is dated the first day
 
@@ -280,6 +282,43 @@ def test_a_stub_week_end_to_end(tmp_path, monkeypatch):
     # the day lines say which days the bank was closed
     assert any(line.startswith("  Sat 05 Dec weekend") for line in lines)
     assert result["score"] is None or isinstance(result["score"], dict)
+
+
+def test_real_time_days_last_their_seconds_and_the_month_still_verifies(tmp_path, monkeypatch):
+    """--day-seconds: two stub days of 3 real seconds each (Thu 3 and Fri 4 Dec, Friday has a pay run). Each email
+    lands at its time of day scaled into the first 80% of its day, each day lasts at least its 3 seconds, and the
+    run passes every check a compressed month passes."""
+    month = stub_month()[:2]
+    for d in month:  # the demo night's emails, moved to working hours on their day: 08:00, 10:00, 12:00, ...
+        d.emails = [dataclasses.replace(e, arrives=datetime.combine(d.day, datetime.min.time(), UTC)
+                                        + timedelta(hours=8 + 2 * i)) for i, e in enumerate(d.emails)]
+    monkeypatch.setattr(month_mod, "_load", lambda seed, start, days: (month, stub_key(month, seed)))
+    lines: list[str] = []
+    t = time.monotonic()
+    result = asyncio.run(run_month(tmp_path, seed=0, days=len(month), window=1, day_seconds=3,
+                                   say=lambda s="": lines.append(s)))
+    took = time.monotonic() - t
+    events = check_month_run(result, month)
+
+    start = next(e["data"] for e in events if e["kind"] == "month.start")
+    assert start["clock"] == "real time, one simulated day per 3 seconds" and start["day_seconds"] == 3
+    # every day lasted its 3 seconds (a little more if its work ran over), and the run took about 2 x 3 s
+    edges = [float(e["ts"]) for e in events if e["kind"] in ("day.start", "month.reconciliation")]
+    lengths = [b - a for a, b in zip(edges, edges[1:])]
+    assert len(lengths) == 2 and all(2.95 <= x < 8 for x in lengths), lengths
+    assert 6 <= took < 30, took
+    # each email went out at its moment of the day, in arrival order, and was handled as it landed
+    by_key = {e.key: (d, e) for d in month for e in d.emails}
+    day_ts = {}
+    for e in events:
+        if e["kind"] == "day.start":
+            day_ts[e["data"]["date"]] = float(e["ts"])
+        elif e["kind"] == "month.email":
+            d, em = by_key[e["data"]["key"]]
+            at = float(e["ts"]) - day_ts[d.day.isoformat()]
+            due = month_mod.arrival_offset(em.arrives, d.day, 3)
+            assert due <= 0.8 * 3 and due - 0.05 <= at < due + 1.0, (em.key, due, at)
+    assert any("s  d01-ceo: blocked" in line for line in lines)  # the live run says what it is doing as it goes
 
 
 def test_a_generated_month_seed_1(tmp_path):

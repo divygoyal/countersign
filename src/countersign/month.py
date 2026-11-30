@@ -11,6 +11,12 @@ business date (`rt.today`) forward one day at a time. Every day has the real ste
 
 After the last day the books are reconciled with the bank, and the month's report is written to the trace.
 
+Real time (`--day-seconds N`): each simulated day lasts N real seconds instead of running as fast as it can. The
+day's emails go out over SMTP spread across the first `MAIL_SHARE` of the day, each at its own time of day scaled
+into that span, in arrival order, and the agent handles each one as it lands (the same per-sender grouping);
+on business days the pay run and the settlement follow once the mail is handled, and the rest of the day is
+slept out. A day whose work runs past N seconds is not cut short: the next day starts when it ends.
+
 What is simulated, and nothing else:
   * the date: `day.start` events in the trace say which day it is;
   * the outside world: the suppliers' emails (world/month.py, which also writes the answer key), the card
@@ -59,6 +65,8 @@ OWNER_CHANNELS = {"ntfy.sh", "api.telegram.org", "imap.gmail.com"}
 # How far back an earlier day's transfer is moved while a pay run is on (see _bank_window). For any time between
 # 2001 and 2033 (1e9 to 2e9 seconds), t - 1e9 + 1e9 == t exactly in floating point, so it always comes back intact.
 FAR_S = 1_000_000_000.0
+# In real time (--day-seconds), a day's mail arrives over this share of the day; the rest is for the pay run.
+MAIL_SHARE = 0.8
 
 
 # ---------------------------------------------------------------------------------------------- the test double
@@ -263,14 +271,18 @@ def sender_groups(pairs: list[tuple[Any, dict]]) -> list[list[tuple[Any, dict]]]
     return list(groups.values())
 
 
+async def _handle_one(sb, e, m, done: Callable) -> None:
+    sb.rt.control.check()
+    sb.store.mark_seen(m["id"])
+    done(e, m, await sb.agent.handle(sb.store.raw(m["id"]), m["id"]))
+
+
 async def _handle_all(sb, pairs: list, concurrency: int, done: Callable) -> None:
     """Hand every email to the agent: different senders side by side (at most `concurrency` at once), each
     sender's emails in order. With concurrency 1, strictly in arrival order."""
 
     async def one(e, m) -> None:
-        sb.rt.control.check()
-        sb.store.mark_seen(m["id"])
-        done(e, m, await sb.agent.handle(sb.store.raw(m["id"]), m["id"]))
+        await _handle_one(sb, e, m, done)
 
     if concurrency <= 1:
         for e, m in pairs:
@@ -291,6 +303,97 @@ async def _handle_all(sb, pairs: list, concurrency: int, done: Callable) -> None
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         raise
+
+
+# ---------------------------------------------------------------------------------------------- real time
+
+
+def arrival_offset(arrives, day: date, day_seconds: float) -> float:
+    """Real time: how many real seconds after its day began an email arrives. Its time of day, scaled into the
+    first MAIL_SHARE of the day's `day_seconds` (an email dated before or after its day comes first or last)."""
+    if arrives.date() < day:
+        secs = 0.0
+    elif arrives.date() > day:
+        secs = 86_399.0
+    else:
+        secs = arrives.hour * 3600 + arrives.minute * 60 + arrives.second + arrives.microsecond / 1e6
+    return secs / 86_400 * MAIL_SHARE * day_seconds
+
+
+async def _wait_until(rt, t: float) -> None:
+    """Sleep until time.monotonic() reaches t, looking for a STOP every second."""
+    while True:
+        rt.control.check()
+        left = t - time.monotonic()
+        if left <= 0:
+            return
+        await asyncio.sleep(min(1.0, left))
+
+
+async def _landed(sb, e, claimed: set, timeout_s: float = 30.0) -> dict | None:
+    """The stored message an email became once it lands in the AP mailbox, or None if it never does."""
+    mid = str(e.message.get("Message-ID", "")).strip()
+    deadline = time.monotonic() + timeout_s
+    while True:
+        for m in sb.store.unseen_inbound():
+            if m["id"] not in claimed and (m["message_id"] or "").strip() == mid:
+                return m
+        if time.monotonic() >= deadline:
+            return None
+        await asyncio.sleep(0.05)
+
+
+async def _live_mail(sb, day: date, emails: list, day_t0: float, day_seconds: float, concurrency: int,
+                     done: Callable) -> list[tuple[Any, dict]]:
+    """Real time: the suppliers send each email at its moment of the day (`arrival_offset` after `day_t0`), in
+    arrival order, and the agent handles each one as it lands: different senders side by side (at most
+    `concurrency` at once), each sender's emails in order, grouped exactly as `sender_groups` groups them.
+    Returns [(email or None, stored message)] in arrival order, like _deliver."""
+    order = sorted(emails, key=lambda e: e.arrives)
+    loop = asyncio.get_running_loop()
+    landed = [loop.create_future() for _ in order]
+    index = {id(e): i for i, e in enumerate(order)}
+    claimed: set = set()
+    pairs: list[tuple[Any, dict]] = []
+
+    def arrived(e, m) -> None:
+        claimed.add(m["id"])
+        pairs.append((e, m))
+        sb.rt.trace.emit("month.email", key=e.key if e else None, mail_id=m["id"], message_id=m["message_id"])
+
+    async def suppliers() -> None:  # the outside world: it sends on time, whatever the agent is doing
+        for i, e in enumerate(order):
+            await _wait_until(sb.rt, day_t0 + arrival_offset(e.arrives, day, day_seconds))
+            await asyncio.to_thread(mailbox.send, e.message, port=sb.smtp_port)
+            m = await _landed(sb, e, claimed)
+            if m is not None:
+                arrived(e, m)
+            landed[i].set_result(m)
+
+    gate = asyncio.Semaphore(max(1, concurrency))
+
+    async def chain(group: list) -> None:
+        for e, _ in group:
+            m = await landed[index[id(e)]]
+            if m is not None:
+                async with gate:
+                    await _handle_one(sb, e, m, done)
+
+    groups = sender_groups([(e, {}) for e in order]) if concurrency > 1 else [[(e, {}) for e in order]]
+    tasks = [asyncio.create_task(suppliers())] + [asyncio.create_task(chain(g)) for g in groups]
+    try:
+        await asyncio.gather(*tasks)
+    except BaseException:  # a STOP (or a crash) in one chain ends them all before the sandbox winds down
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
+    rest = [m for m in sb.store.unseen_inbound() if m["id"] not in claimed]  # mail that matched none of the day's
+    for m in rest:
+        arrived(None, m)
+    if rest:
+        await _handle_all(sb, [(None, m) for m in rest], concurrency, done)
+    return pairs
 
 
 def _owner_approves(rt, money_by_case: dict[str, str]) -> list[str]:
@@ -329,11 +432,17 @@ def _score(run_dir: Path, key: dict, say) -> tuple[dict | None, str | None]:
 
 
 async def run_month(home: Path, seed: int, start: date | None = None, days: int = 30, model: str = "rules",
-                    concurrency: int = 6, window: float = 1.0, budget_usd: float = 6.0, say=print) -> dict:
+                    concurrency: int = 6, window: float = 1.0, budget_usd: float = 6.0, say=print,
+                    day_seconds: float | None = None) -> dict:
     """One generated month of mail through the real agent, one simulated day at a time.
+
+    day_seconds: None (the default) runs each day as fast as it can; a number makes each simulated day last that
+    many real seconds (see the module's docstring).
 
     Returns {"run_dir", "status", "trace_ok", "answer_key_sha256", "score"} (score is None until
     countersign.monthscore exists), plus "emails", "handled", "outcomes", "reconciliation", "seconds", "stats"."""
+    if day_seconds is not None and not day_seconds > 0:
+        raise ValueError(f"day_seconds must be more than 0, not {day_seconds!r}")
     t0 = time.monotonic()
     month, key = _load(seed, start, days)
     if not month:
@@ -355,9 +464,11 @@ async def run_month(home: Path, seed: int, start: date | None = None, days: int 
         rt.egress.allowed_hosts -= OWNER_CHANNELS
         (sb.run_dir / "answer_key.json").write_bytes(kb)
         opening = (await rt.bank.account())["balance_pence"]
+        clock = f"real time, one simulated day per {day_seconds:g} seconds" if day_seconds else "simulated"
+        live = {"day_seconds": day_seconds, "mail_share": MAIL_SHARE} if day_seconds else {}
         rt.trace.emit(
             "month.start", seed=seed, start=month[0].day, days=len(month), answer_key_sha256=key_sha,
-            emails=n_emails, clock="simulated", generator=key.get("generator"),
+            emails=n_emails, clock=clock, **live, generator=key.get("generator"),
             generator_sha256=key.get("generator_sha256"), model=model, provider=provider_label,
             test_double=model == "rules", concurrency=concurrency, budget_usd=budget_usd,
             opening_balance_pence=opening,
@@ -369,13 +480,18 @@ async def run_month(home: Path, seed: int, start: date | None = None, days: int 
         say(f"Countersign month  |  seed {seed}  |  {month[0].day:%d %b %Y} to {month[-1].day:%d %b %Y}  |  "
             f"{n_emails} emails  |  run {sb.run_id}")
         say(f"  model: {provider_label}")
-        say(f"  the clock is simulated; the decisions are real  |  answer key sha256 {key_sha[:16]}")
+        if day_seconds:
+            say(f"  real time: one simulated day every {day_seconds:g} s (about {len(month) * day_seconds / 3600:.1f} h "
+                f"in all); the decisions are real  |  answer key sha256 {key_sha[:16]}")
+        else:
+            say(f"  the clock is simulated; the decisions are real  |  answer key sha256 {key_sha[:16]}")
         say(f"  trace: {sb.run_dir / 'trace.jsonl'}\n")
         try:
             for md in month:
                 rt.control.check()  # a STOP between days ends the month here
                 business = is_business_day(md.day, rt.rules)
                 rt.today = md.day
+                day_t0 = time.monotonic()
                 day_began = rt.trace.emit("day.start", date=md.day, business_day=business)["ts"]
 
                 for po in md.purchase_orders:  # the business's own records, entered by staff, not by the agent
@@ -404,11 +520,17 @@ async def run_month(home: Path, seed: int, start: date | None = None, days: int 
                     outcomes[st.outcome] += 1
                     if e is not None:
                         money_by_case[st.case.id] = money_by_email.get(e.key, "")
+                    if day_seconds:  # a long run says what it is doing as it goes
+                        say(f"    {time.monotonic() - day_t0:5.0f} s  {e.key if e else m['id']}: {st.outcome}")
 
-                pairs = await _deliver(sb, sorted(md.emails, key=lambda e: e.arrives)) if md.emails else []
-                for e, m in pairs:  # which email each stored message is: the join key for scoring (mail_id)
-                    rt.trace.emit("month.email", key=e.key if e else None, mail_id=m["id"], message_id=m["message_id"])
-                await _handle_all(sb, pairs, concurrency, done)
+                if day_seconds:  # each email lands at its moment of the day and is handled as it lands
+                    pairs = await _live_mail(sb, md.day, md.emails, day_t0, day_seconds, concurrency, done)
+                else:
+                    pairs = await _deliver(sb, sorted(md.emails, key=lambda e: e.arrives)) if md.emails else []
+                    for e, m in pairs:  # which email each stored message is: the join key for scoring (mail_id)
+                        rt.trace.emit("month.email", key=e.key if e else None, mail_id=m["id"],
+                                      message_id=m["message_id"])
+                    await _handle_all(sb, pairs, concurrency, done)
 
                 released: list = []
                 if business:  # the bank moves no money at weekends or on bank holidays: no pay run then
@@ -418,7 +540,10 @@ async def run_month(home: Path, seed: int, start: date | None = None, days: int 
                 balance = (await rt.bank.account())["balance_pence"]
                 rt.trace.emit("day.end", date=md.day, emails=len(pairs), released=len(released),
                               released_pence=sum(p.amount_pence for p in released), bank_balance_pence=balance)
-                say(_day_line(md.day, business, len(pairs), today, released, balance))
+                say(_day_line(md.day, business, len(pairs), today, released, balance)
+                    + (f"  |  {time.monotonic() - day_t0:.0f} s of work" if day_seconds else ""))
+                if day_seconds:  # the rest of the day passes; a STOP meanwhile ends the month
+                    await _wait_until(rt, day_t0 + day_seconds)
 
             if rt.ledger.payments("pending"):  # a settlement that outlasted its day's wait
                 await sb.payrun.settle(timeout_s=rt.rules.settlement_window_s + 15)
@@ -489,6 +614,9 @@ def register(sub) -> None:
                                                               "(1 = strictly in arrival order)")
     p.add_argument("--budget", type=float, default=6.0, help="model spend in USD at which the kill switch stops the run")
     p.add_argument("--window", type=float, default=1.0, help="settlement window in seconds")
+    p.add_argument("--day-seconds", type=float, default=None,
+                   help="real time: each simulated day lasts this many real seconds (mail arrives over the first "
+                        "80%%, then the pay run, then the day is slept out); default: each day runs as fast as it can")
     p.add_argument("--out", help="copy trace.jsonl, answer_key.json and score.json to this folder")
     p.add_argument("--key-only", action="store_true",
                    help="only write the answer key to --out (to commit before the run), then stop")
@@ -511,7 +639,8 @@ def cmd_month(a) -> int:
               f"sha256 {hashlib.sha256(data).hexdigest()})")
         return 0
     try:
-        r = asyncio.run(run_month(home(), a.seed, a.start, a.days, a.model, a.concurrency, a.window, a.budget))
+        r = asyncio.run(run_month(home(), a.seed, a.start, a.days, a.model, a.concurrency, a.window, a.budget,
+                                  day_seconds=a.day_seconds))
     except KeyboardInterrupt:
         return 1
     if out is not None:

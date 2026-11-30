@@ -633,7 +633,7 @@ def score_month(run_dir: Path, key: dict) -> dict:
         "start": start.isoformat(), "days": days_planned, "seed": key.get("seed", month_start.get("seed")),
         "run_dir": str(run_dir), "run_id": events[0].get("run") if events else None,
         "status": run_end.get("status") if run_end else "cut short: the trace has no run.end line",
-        "clock": "simulated",
+        "clock": month_start.get("clock") or "simulated",  # the runner says whether the days were paced in real time
         "model": provider, "model_short": _short_model(provider, test_double), "test_double": test_double,
         "cost_usd": round(float(stats["llm_cost_usd"]) if "llm_cost_usd" in stats else metered, 4),
         "llm_calls": int(stats.get("llm_calls", len(kinds["llm.read"]) + len(kinds["llm.turn"]))),
