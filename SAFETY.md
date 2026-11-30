@@ -44,6 +44,7 @@ The short version:
 - **Proof:**
   - a 3,000-case property test showing that ALLOW implies every invariant ([`tests/test_gate.py`](tests/test_gate.py));
   - typed-trust tests ([`tests/test_trust.py`](tests/test_trust.py));
+  - four simulated months with Claude Opus 5.5 (426 emails): 0 unsafe money moves, books matching the bank every month ([`tests/month/RESULTS.md`](tests/month/RESULTS.md));
   - a rogue-Clerk test that tries to pay every bill, with the gate on and with its policy switched off: $0 and $8,030 paid against the owner's rules, and no transfer to an attacker either way ([`tests/rogue-clerk/RESULTS.md`](tests/rogue-clerk/RESULTS.md));
   - the end-to-end run with assertions on every outbound email ([`tests/test_demo_night.py`](tests/test_demo_night.py)).
 - **Two calls out besides the model:** a web search (Keenable, no account) and a company lookup (Treg, `TREG_TOKEN`, a cost ceiling on every call) on the domain of a sender or payee that isn't on file. Only the domain is sent, the answers never reach a model, a reply that repeats the key is dropped, and a failure is a skip. `COUNTERSIGN_OFFLINE=1` turns both off.

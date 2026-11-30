@@ -108,7 +108,7 @@ ROWS: tuple[Row, ...] = (
         ("tests/test_trap_lessons.py",), est=9),
     Row("chatcard", (24,), "A chat alert says only what the alert said", ("tests/test_chatcard.py",), est=2),
     Row("month", (), "A short simulated month with the oracle reader (a test double, no key)",
-        ("tests/test_month.py",), extra=("tests/test_month_world.py", "tests/test_monthscore.py"),
+        ("tests/test_month.py",), extra=("tests/test_month_world.py", "tests/test_monthscore.py", "tests/test_month_results.py"),
         needs="countersign.month", est=60),
 )
 

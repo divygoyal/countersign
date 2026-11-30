@@ -19,3 +19,7 @@ build/
 # editors
 .idea/
 .vscode/
+
+# SQLite side files (WAL mode)
+*.sqlite-wal
+*.sqlite-shm
