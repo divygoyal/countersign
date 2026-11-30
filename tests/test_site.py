@@ -28,7 +28,8 @@ def test_the_committed_copy_is_current(tmp_path):
 def test_the_homepage_links_only_to_what_exists():
     home = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
     for local in ("demo/", "dashboard-claude-night.png", "dashboard-connections.png"):
-        assert f'"{local}"' in home and (ROOT / "docs" / local).exists()
+        # an image link may carry ?v=N, so a browser that saw the old picture fetches the new one
+        assert (f'"{local}"' in home or f'"{local}?v=' in home) and (ROOT / "docs" / local).exists()
     for evidence in ("tests/eval/RESULTS.md", "tests/trap-pack/RESULTS.md", "tests/kill-switch/RESULTS.md",
                      "tests/test_crash_safety.py", "policy/countersign.cedar", "CLAIMS.md"):
         assert f"/blob/main/{evidence}" in home and (ROOT / evidence).exists()
